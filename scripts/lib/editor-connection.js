@@ -1,9 +1,8 @@
-// Adds or updates the "Local SQL Server" profile in VS Code or Cursor settings.json.
-// Run by lib/editor.sh: osascript -l JavaScript editor-connection.js <settings.json> <profile JSON>
-// Prints "updated" or "unchanged".
+// osascript -l JavaScript editor-connection.js <settings.json> <profile JSON> [check]
+// Prints updated or unchanged; with check, writes nothing and prints current, stale or missing.
 ObjC.import('Foundation')
 function run(argv) {
-  const [path, profileJson] = argv
+  const [path, profileJson, mode] = argv
   const profile = JSON.parse(profileJson)
   const fm = $.NSFileManager.defaultManager
   const text = fm.fileExistsAtPath(path)
@@ -12,6 +11,13 @@ function run(argv) {
   const settings = text.trim() ? Function('return (' + text + '\n)')() : {}
   const list = settings['mssql.connections'] || []
   const current = list.find(c => c.profileName === profile.profileName)
+  if (mode === 'check') {
+    if (!current) return 'missing'
+    // The extension moves the password to the Keychain and leaves "".
+    const stale = current.server !== profile.server || current.user !== profile.user
+      || (current.password && current.password !== profile.password)
+    return stale ? 'stale' : 'current'
+  }
   if (current && JSON.stringify(current) === JSON.stringify(profile)) return 'unchanged'
   // Back up the original once; later runs must not overwrite it with our own edits.
   if (text.trim() && !fm.fileExistsAtPath(path + '.bak-sqlserver-setup')) $(text).writeToFileAtomicallyEncodingError(path + '.bak-sqlserver-setup', true, $.NSUTF8StringEncoding, null)

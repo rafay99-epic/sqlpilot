@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Menu bar menus: About and updates, a Server menu with every action, and Help.
+/// Menu bar menus: About, a Server menu with every action, and Help.
 struct AppCommands: Commands {
   let model: ServerModel
   let updater: Updater

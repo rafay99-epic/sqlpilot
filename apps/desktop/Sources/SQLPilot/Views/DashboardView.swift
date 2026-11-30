@@ -67,8 +67,6 @@ struct ProblemSection: View {
 }
 
 /// How students reach the database: the SQL editor and the connection string.
-/// With both editors installed a picker chooses which one Open uses; with
-/// neither, which one Repair installs.
 struct ConnectSection: View {
   @Environment(ServerModel.self) private var model
 

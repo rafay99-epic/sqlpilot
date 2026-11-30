@@ -1,10 +1,7 @@
 import AppKit
 import Observation
 
-/// Checks GitHub for a newer SQLPilot on launch and every 6 hours, and
-/// installs it when the student says so. scripts/update.sh does the install
-/// after the app quits (Homebrew cask upgrade, or the release DMG), then
-/// reopens it. Off in debug builds.
+/// Checks GitHub releases every 6 hours; scripts/update.sh installs after the app quits.
 @MainActor
 @Observable
 final class Updater {
@@ -33,7 +30,6 @@ final class Updater {
     if case let .available(release) = status { release } else { nil }
   }
 
-  /// Checks now and every 6 hours after. Safe to call more than once.
   func startChecking() {
     guard Self.isEnabled, timer == nil else { return }
     timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -63,23 +59,20 @@ final class Updater {
     }
   }
 
-  /// "Check for Updates…": checks, then says what it found. `canInstall` is
-  /// false while setup, start or stop runs, since quitting would cut it off.
   func checkAndReport(canInstall: Bool) async {
     await check()
     let alert = NSAlert()
     switch status {
     case let .available(release):
       alert.messageText = "SQLPilot \(release.version) is available"
-      guard canInstall else {
-        alert.informativeText = "You have \(AppVersion.display). Install it from the SQLPilot window once the current task finishes."
-        alert.runModal()
-        return
+      alert.informativeText = canInstall
+        ? "You have \(AppVersion.display). SQLPilot quits, updates and reopens. The database keeps running."
+        : "You have \(AppVersion.display). Install it from the SQLPilot window once the current task finishes."
+      if canInstall {
+        alert.addButton(withTitle: "Install and Relaunch")
+        alert.addButton(withTitle: "Later")
       }
-      alert.informativeText = "You have \(AppVersion.display). SQLPilot quits, updates and reopens. The database keeps running."
-      alert.addButton(withTitle: "Install and Relaunch")
-      alert.addButton(withTitle: "Later")
-      if alert.runModal() == .alertFirstButtonReturn { install() }
+      if alert.runModal() == .alertFirstButtonReturn, canInstall { install() }
     case .upToDate:
       alert.messageText = "SQLPilot is up to date"
       alert.informativeText = "Version \(AppVersion.display) is the newest."
@@ -93,8 +86,6 @@ final class Updater {
     }
   }
 
-  /// Hands over to scripts/update.sh and quits. A copy that can't be replaced
-  /// in place (a read-only folder) opens the download page instead.
   func install() {
     guard let release = available else { return }
     let fm = FileManager.default
@@ -106,7 +97,7 @@ final class Updater {
       return
     }
     do {
-      // Run a copy: the bundle update.sh ships in is what gets replaced.
+      // A copy, since the bundle update.sh ships in gets replaced.
       let script = fm.temporaryDirectory.appendingPathComponent("sqlpilot-update-\(UUID().uuidString).sh")
       try fm.copyItem(at: Bundle.main.url(forResource: "update", withExtension: "sh", subdirectory: "scripts")!, to: script)
       let process = Process()
@@ -125,8 +116,6 @@ final class Updater {
     NSApp.terminate(nil)
   }
 
-  /// The newer release in a GitHub "latest release" response, if there is one
-  /// with a SQLPilot.dmg.
   nonisolated static func release(from data: Data, newerThan current: String) throws -> Release? {
     struct Latest: Decodable {
       struct Asset: Decodable {
@@ -145,13 +134,11 @@ final class Updater {
     return Release(version: version, dmg: dmg.browserDownloadUrl)
   }
 
-  /// Numeric, part by part: 0.10 is newer than 0.9.
   nonisolated static func isNewer(_ candidate: String, than current: String) -> Bool {
     let parts = { (version: String) in version.split(separator: ".").map { Int($0) ?? 0 } }
     return parts(current).lexicographicallyPrecedes(parts(candidate))
   }
 
-  /// brew's path when SQLPilot came from the Homebrew cask.
   private static func homebrew() -> String? {
     let fm = FileManager.default
     return ["/opt/homebrew", "/usr/local"]

@@ -72,6 +72,10 @@ names=$(osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfF
 check "adds Local SQL Server to a JSONC settings file, keeps other settings" eval "[ '$r1' = updated ] && grep -q '\"editor.fontSize\": 14' '$vs' && [ '$names' = 'Work,Local SQL Server' ]"
 check "second run leaves settings untouched" [ "$r2" = unchanged ]
 check "original settings backed up" grep -q 'my editor setup' "$vs.bak-sqlserver-setup"
+conn() { (source "$SETUP"; NAME=$1 PORT=$2 PASSWORD=$3; editor_settings() { echo "$vs"; }; editor_connection_state vscode); }
+check "health sees a saved connection as current, or stale after a port change" eval '[ "$(conn sqlserver 1433 Test-pw1)" = current ] && [ "$(conn sqlserver 14330 Test-pw1)" = stale ] && [ "$(conn other 1433 Test-pw1)" = missing ]'
+sed -i '' 's/"password": "Test-pw1"/"password": ""/' "$vs"
+check "a password the extension moved to the Keychain still counts as current" [ "$(conn sqlserver 1433 New-pw2)" = current ]
 
 both=$(
   source "$SETUP"

@@ -11,7 +11,6 @@ struct StatusReport: Equatable {
   var reason: String?
   /// A problem that doesn't stop the database, e.g. the editor isn't connected.
   var minor: String?
-  /// The installed editors, VS Code first. Empty when there's none yet.
   var editors: [Editor] = []
   var port = "1433"
 

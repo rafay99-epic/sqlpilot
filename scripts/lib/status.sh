@@ -49,25 +49,32 @@ status_report() {
     limits=$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME" 2>/dev/null) || limits="0 0"
     emit_check limits info "Memory and CPU" "$(( ${limits% *} / 1048576 )) MB, $(( ${limits#* } / 1000000000 )) CPUs"
     local port
-    port=$(docker port "$NAME" 1433/tcp 2>/dev/null | head -1) || true
-    [ -n "$port" ] && PORT=${port##*:}
+    if port=$(container_port) && [ -n "$port" ]; then PORT=$port; fi
   fi
 
   if command -v dotnet >/dev/null; then emit_check dotnet ok ".NET SDK" "$(dotnet --version 2>/dev/null)"
   else emit_check dotnet bad ".NET SDK" "missing"; minor+=(".NET isn't installed."); fi
   if [ -n "$(ls -d "$HOME"/.dotnet/tools/dotnet-ef 2>/dev/null)" ]; then emit_check ef ok "dotnet-ef" "installed"
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
+  if ((!docker_ok)); then
+    local saved
+    saved=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || saved=""
+    PORT=${saved:-$PORT}
+  fi
+  PASSWORD=$(cat "$PW_FILE" 2>/dev/null || true)
   local editors editor name
   editors=$(installed_editors)
   for editor in $editors; do
     name=$(editor_name "$editor")
     if ! ls -d "$(editor_extensions "$editor")"/ms-mssql.mssql-* >/dev/null 2>&1; then
       emit_check "$editor" bad "$name" "SQL Server extension missing"; minor+=("The SQL editor in $name isn't set up.")
-    elif ! grep -qs "sqlserver-mac-$NAME" "$(editor_settings "$editor")"; then
-      emit_check "$editor" bad "$name" "not connected"; minor+=("$name isn't connected to the database.")
-    else
-      emit_check "$editor" ok "$name" "connected"
+      continue
     fi
+    case $(editor_connection_state "$editor") in
+      current) emit_check "$editor" ok "$name" "connected" ;;
+      stale) emit_check "$editor" bad "$name" "connection out of date"; minor+=("$name's saved connection is out of date.") ;;
+      *) emit_check "$editor" bad "$name" "not connected"; minor+=("$name isn't connected to the database.") ;;
+    esac
   done
   if [ -z "$editors" ]; then emit_check editor bad "SQL editor" "missing"; minor+=("The SQL editor isn't installed."); fi
   if [ -x "$CONFIG_DIR/bin/sqlserver" ]; then emit_check helper ok "sqlserver command" "installed"

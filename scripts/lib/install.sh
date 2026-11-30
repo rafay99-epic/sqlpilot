@@ -4,7 +4,6 @@
 
 # Downloads everything missing, then installs the parts that need root in a
 # single password prompt. Sets NEW_DOCKER=1 when Docker Desktop was installed.
-# An editor is installed only when neither VS Code nor Cursor is there.
 install_missing() { # <arch>
   local arch=$1 tmp admin=() names=() docker_mnt="" editor=""
   local need_rosetta=0 need_docker=0 need_dotnet=0

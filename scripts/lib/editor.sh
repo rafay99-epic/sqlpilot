@@ -1,19 +1,11 @@
 # shellcheck shell=bash
-# The SQL editor: VS Code or Cursor (a VS Code fork with the same layout under
-# its own names), each with Microsoft's SQL Server extension and the saved
-# "Local SQL Server" connection. Setup configures every editor that's
-# installed; with none, it installs the one the student picks. There is one
-# SQL Server: every editor's profile points at the same container, port and
-# password, so both editors can be open at once on the same databases.
-# Sourced by setup.sh; defines functions only.
+# VS Code and Cursor: SQL Server extension plus one shared "Local SQL Server" profile.
 
 EDITORS="vscode cursor"
-# Where the app keeps the student's pick, shared with the sqlserver helper.
 APP_DEFAULTS=com.syntaxlabtechnology.sqlpilot
 
 editor_name() { case $1 in vscode) echo "VS Code" ;; cursor) echo "Cursor" ;; esac; }
 
-# Prints the editor's .app path; fails when it isn't installed.
 editor_app() { # <editor>
   local bundle app
   case $1 in
@@ -42,12 +34,10 @@ editor_extensions() { # <editor>
   case $1 in vscode) echo "$HOME/.vscode/extensions" ;; cursor) echo "$HOME/.cursor/extensions" ;; esac
 }
 
-# C# Dev Kit is licensed for VS Code only; Cursor ships its own C# extension.
 editor_csharp() { # <editor>
   case $1 in vscode) echo ms-dotnettools.csdevkit ;; cursor) echo anysphere.csharp ;; esac
 }
 
-# Installed editors, space separated, VS Code first.
 installed_editors() {
   local e list=""
   for e in $EDITORS; do
@@ -56,8 +46,6 @@ installed_editors() {
   echo "${list# }"
 }
 
-# The editor to install when none is: SQLSETUP_EDITOR (the app's picker), else
-# ask in Terminal, else VS Code.
 editor_to_install() {
   case "${SQLSETUP_EDITOR:-}" in vscode | cursor) echo "$SQLSETUP_EDITOR"; return ;; esac
   if [ -z "$UI" ] && [ -t 0 ]; then
@@ -68,7 +56,6 @@ editor_to_install() {
   echo vscode
 }
 
-# The editor to open: the app's pick if it's installed, else the first installed.
 preferred_editor() {
   local pick
   pick=$(defaults read "$APP_DEFAULTS" editor 2>/dev/null) || pick=""
@@ -78,18 +65,22 @@ preferred_editor() {
   echo "${pick%% *}"
 }
 
-# Adds or updates the connection in an editor's settings.json, password
-# included so it connects with no prompt. Acceptable because the server only
-# listens on 127.0.0.1 and the password is random. Prints "updated" or "unchanged".
-add_editor_connection() { # <settings.json>
-  local profile
-  profile=$(printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$PASSWORD" "$NAME")
-  mkdir -p "$(dirname "$1")"
-  osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$1" "$profile"
+connection_profile() {
+  printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$PASSWORD" "$NAME"
 }
 
-# Installs the SQL Server and C# extensions, or updates them to the newest
-# (--force). Leaves the saved connection alone.
+add_editor_connection() { # <settings.json>
+  mkdir -p "$(dirname "$1")"
+  osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$1" "$(connection_profile)"
+}
+
+editor_connection_state() { # <editor>
+  local settings
+  settings=$(editor_settings "$1")
+  if ! grep -qs "sqlserver-mac-$NAME" "$settings"; then echo missing; return; fi
+  osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$settings" "$(connection_profile)" check 2>/dev/null || echo stale
+}
+
 install_editor_extensions() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
@@ -99,15 +90,8 @@ install_editor_extensions() { # <editor> <app path>
   if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"; fi
 }
 
-# Extensions plus the saved connection to the one SQL Server. Needs PORT and
-# PASSWORD of the running setup.
 setup_editor() { # <editor> <app path>
   install_editor_extensions "$1" "$2"
   if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$(editor_name "$1"): saved connection \"Local SQL Server\""
   else warn "Could not add the $(editor_name "$1") connection; add it by hand with the details below."; fi
-}
-
-# The link that opens the editor connected, on the SSMS-style Object Explorer.
-editor_url() { # <editor>
-  echo "$1://ms-mssql.mssql/connect?server=localhost%2C$PORT&database=master&user=sa&authenticationType=SqlLogin"
 }

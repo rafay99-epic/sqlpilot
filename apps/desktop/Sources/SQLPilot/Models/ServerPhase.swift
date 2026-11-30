@@ -1,10 +1,9 @@
 /// What the app is showing. Most phases come from `setup.sh status`; the
-/// in-between ones (installing, upgrading, starting, stopping) the app drives itself.
+/// in-between ones the app drives itself.
 enum ServerPhase: Equatable {
   case checking
   case notInstalled
   case installing(SetupProgress)
-  /// Updating the student's tools after an app update; the latest step or detail.
   case upgrading(String)
   case off
   case starting

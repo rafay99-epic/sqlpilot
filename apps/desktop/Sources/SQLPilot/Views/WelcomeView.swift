@@ -23,7 +23,6 @@ struct WelcomeView: View {
         FeatureRow(symbol: "hammer", title: ".NET SDK and EF Core tools", detail: "For ASP.NET projects")
       }
       .padding(.vertical, 4)
-      // No editor yet: the student picks which one Install adds.
       if model.report.editors.isEmpty {
         Picker("SQL editor", selection: $model.editor) {
           ForEach(Editor.allCases) { Text($0.name).tag($0) }

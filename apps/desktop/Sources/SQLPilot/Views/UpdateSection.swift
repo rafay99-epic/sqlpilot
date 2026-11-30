@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A newer SQLPilot is out: one button installs it and reopens the app.
 struct UpdateSection: View {
   @Environment(ServerModel.self) private var model
   @Environment(Updater.self) private var updater

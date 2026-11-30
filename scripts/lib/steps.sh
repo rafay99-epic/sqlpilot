@@ -124,11 +124,10 @@ start_sql_server() {
   fi
 
   # The port of an existing container wins over MSSQL_PORT.
-  PORT=$(docker port "$NAME" 1433/tcp | head -1 | awk -F: '{print $NF}')
+  PORT=$(container_port)
   wait_until_ready
 }
 
-# The SQL Server container, stopped. Setup and upgrade both make it here.
 # Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
 create_container() { # <port> <memory, e.g. 4096m> <cpus>
   docker create --name "$NAME" --platform linux/amd64 \
@@ -136,6 +135,10 @@ create_container() { # <port> <memory, e.g. 4096m> <cpus>
     -p "127.0.0.1:$1:1433" -v "$VOLUME:/var/opt/mssql" \
     --memory "$2" --memory-swap "$2" --cpus "$3" \
     --restart unless-stopped "$IMAGE" >/dev/null
+}
+
+container_port() {
+  docker container inspect -f '{{(index (index .HostConfig.PortBindings "1433/tcp") 0).HostPort}}' "$NAME" 2>/dev/null
 }
 
 wait_until_ready() {
@@ -216,7 +219,7 @@ EOF
     Saved to ~/.sqlserver-mac/connection.txt. Not using it? sqlserver stop
 EOF
   local editor
-  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$(editor_url "$editor")" || true; fi
+  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$editor://ms-mssql.mssql/connect?server=localhost%2C$PORT&database=master&user=sa&authenticationType=SqlLogin" || true; fi
   # A clean exit lets Terminal close this window (its default for most profiles).
   if [ -t 0 ]; then read -r -t 60 -p $'\nThis window closes in 60 seconds. Press Return to close it now. ' _ || true; fi
 }

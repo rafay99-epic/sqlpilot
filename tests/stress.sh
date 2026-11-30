@@ -119,6 +119,22 @@ check "sqlserver restore loads a .bak under a new name (quotes too)" eval "[ \"\
 helper restore "$SANDBOX/ClassDb.bak" >"$LOGS/helper-restore2" 2>&1
 check "sqlserver restore over an existing database replaces it" [ $? = 0 ]
 
+echo "Upgrade: newer SQL Server image, databases kept"
+# A local child of the official image has a different ID, so upgrade sees "newer" with no download.
+printf 'FROM mcr.microsoft.com/mssql/server:2022-latest\nLABEL sqlpilot.stress=older\n' \
+  | docker build -q --platform linux/amd64 -t sqlstress-older - >/dev/null
+docker rm -f "$NAME" >/dev/null
+docker run -d --name "$NAME" --platform linux/amd64 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer \
+  -e MSSQL_SA_PASSWORD="$(cat "$SANDBOX/home/.sqlserver-mac/sa_password")" -p "127.0.0.1:$PORT:1433" \
+  -v "$NAME-data:/var/opt/mssql" --memory 2560m --memory-swap 2560m --cpus 2 --restart unless-stopped sqlstress-older >/dev/null
+for ((i = 0; i < 90; i++)); do sql 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+SQLSETUP_SKIP_APPS=1 app upgrade >"$LOGS/upgrade"; rc=$?
+check "upgrade moves the server onto the newer image" eval "[ $rc = 0 ] && grep -q 'SQL Server updated' '$LOGS/upgrade' && [ \"\$(docker inspect -f '{{.Image}}' '$NAME')\" = \"\$(docker image inspect -f '{{.Id}}' mcr.microsoft.com/mssql/server:2022-latest)\" ]"
+check "upgrade keeps databases, port, limits and the running state" eval "[ \"\$(sql 'SELECT COUNT(*) FROM ClassDb.dbo.Students' | head -1)\" = 2 ] && limits_are 2560 2 && [ \"\$(docker port '$NAME' 1433/tcp)\" = '127.0.0.1:$PORT' ] && [ \"\$(state_of)\" = on ] && ! docker inspect '$NAME-previous' >/dev/null 2>&1"
+SQLSETUP_SKIP_APPS=1 app upgrade >"$LOGS/upgrade2"
+check "a second upgrade finds nothing newer" grep -q 'SQL Server is up to date' "$LOGS/upgrade2"
+docker image rm sqlstress-older >/dev/null 2>&1
+
 echo "Load: 8 sessions for ${SECS}s on 2560 MB / 2 CPUs"
 sql "CREATE DATABASE StressDb; ALTER DATABASE StressDb SET RECOVERY SIMPLE; ALTER DATABASE StressDb SET READ_COMMITTED_SNAPSHOT ON;" >/dev/null
 t0=$(now)

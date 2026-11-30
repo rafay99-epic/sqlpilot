@@ -18,15 +18,11 @@ final class ServerModel {
   var isOn: Bool { phase == .on }
   var canToggle: Bool { phase == .on || phase == .off }
 
-  /// The student's editor pick, kept in defaults where the `sqlserver ui`
-  /// helper reads it too.
+  /// Shared with the `sqlserver ui` helper through defaults.
   private var preferredEditor = Editor(rawValue: UserDefaults.standard.string(forKey: "editor") ?? "") {
     didSet { UserDefaults.standard.set(preferredEditor?.rawValue, forKey: "editor") }
   }
 
-  /// The editor Open uses: the pick if it's installed, else the first one
-  /// installed. With none installed, the one setup will install. The pickers
-  /// set it when both or neither are installed.
   var editor: Editor {
     get {
       let installed = report.editors
@@ -86,8 +82,7 @@ final class ServerModel {
   // MARK: Actions
 
   /// First-time install, and the repair behind every "Repair" button:
-  /// setup.sh is safe to re-run and fixes whatever is missing. It sets up
-  /// every installed editor, and installs `editor` when there's none.
+  /// setup.sh is safe to re-run and fixes whatever is missing.
   func setup() async {
     guard !phase.isBusy || phase == .checking else { return }
     Log.info("Setup or repair started")
@@ -106,7 +101,6 @@ final class ServerModel {
     }
     if status == 0 {
       Log.info("Setup finished")
-      // Setup just fetched the newest tools; no upgrade pass for this version.
       UserDefaults.standard.set(AppVersion.short, forKey: Self.toolsVersionKey)
       await refresh()
       if phase == .on { openEditor() }
@@ -119,28 +113,20 @@ final class ServerModel {
 
   private static let toolsVersionKey = "toolsUpdatedFor"
 
-  /// On the first launch of a new SQLPilot version, brings the student's tools
-  /// along (setup.sh upgrade): newest editor extensions, dotnet-ef and SQL
-  /// Server 2022 image, databases kept. Runs once per version; if the server
-  /// is busy or broken, or the pass fails, it tries again next launch. Off in
-  /// debug builds, whose version changes with every commit.
+  /// Runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
   func upgradeIfUpdated() async {
     #if !DEBUG
     let defaults = UserDefaults.standard
     guard defaults.string(forKey: Self.toolsVersionKey) != AppVersion.short else { return }
     switch phase {
     case .notInstalled:
-      break  // setup will fetch the newest tools anyway
+      break
     case .on, .off:
       Log.info("Updating tools for SQLPilot \(AppVersion.short)")
       phase = .upgrading("")
       let status = await run(.upgrade) { raw in
-        guard let line = ScriptLine(raw) else { return }
-        switch line.kind {
-        case "progress": self.phase = .upgrading(line.fields.last ?? "")
-        case "detail": self.phase = .upgrading(line.text)
-        default: return
-        }
+        guard let line = ScriptLine(raw), ["progress", "detail"].contains(line.kind) else { return }
+        self.phase = .upgrading(line.kind == "detail" ? line.text : line.fields.last ?? "")
       }
       await refresh()
       guard status == 0 else { return }

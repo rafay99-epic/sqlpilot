@@ -29,8 +29,7 @@ struct SetupScript: Sendable {
 
   static let bundled = SetupScript(url: Bundle.main.url(forResource: "setup", withExtension: "sh", subdirectory: "scripts")!)
 
-  /// Runs `command` with extra `environment`, handing every output line to
-  /// `onLine` as it arrives. Returns the exit status (-1 if it couldn't start).
+  /// Hands every output line to `onLine`; returns the exit status (-1 if it couldn't start).
   @MainActor
   func run(_ command: Command, environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
     let process = Process()
