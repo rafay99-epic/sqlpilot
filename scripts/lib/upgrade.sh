@@ -44,7 +44,7 @@ upgrade_sql_server() {
     docker image rm "$old" >/dev/null 2>&1 || true
     ok "SQL Server updated"
   else
-    docker logs --tail 20 "$NAME" 2>&1 | while IFS= read -r line; do log_line "  $line"; done
+    { docker logs --tail 20 "$NAME" 2>&1 || true; } | while IFS= read -r line; do log_line "  $line"; done
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker rename "$NAME-previous" "$NAME"
     warn "The newer SQL Server didn't start, so the previous version is back."

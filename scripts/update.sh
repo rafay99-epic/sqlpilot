@@ -18,6 +18,7 @@ for _ in $(seq 120); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.5
 done
+if kill -0 "$pid" 2>/dev/null; then log "ERROR: SQLPilot didn't quit, update skipped"; exit 1; fi
 log "updating $app to $version"
 
 if [ -n "$brew" ]; then

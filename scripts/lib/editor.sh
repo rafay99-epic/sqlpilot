@@ -66,7 +66,9 @@ preferred_editor() {
 }
 
 connection_profile() {
-  printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$PASSWORD" "$NAME"
+  local pw=${PASSWORD//\\/\\\\}
+  pw=${pw//\"/\\\"}
+  printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$pw" "$NAME"
 }
 
 add_editor_connection() { # <settings.json>

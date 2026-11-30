@@ -8,7 +8,7 @@
 # installed ones: vscode, cursor, both or none) and "port|...".
 # Read-only: never installs or changes anything.
 status_report() {
-  local issues=() minor=() state docker_ok=0 container=unknown
+  local issues=() minor=() state docker_ok=0 container=unknown port=""
   emit_check() { printf 'check|%s|%s|%s|%s\n' "$@"; }
 
   if [ "$(uname -m)" = arm64 ]; then
@@ -48,19 +48,15 @@ status_report() {
     local limits
     limits=$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME" 2>/dev/null) || limits="0 0"
     emit_check limits info "Memory and CPU" "$(( ${limits% *} / 1048576 )) MB, $(( ${limits#* } / 1000000000 )) CPUs"
-    local port
-    if port=$(container_port) && [ -n "$port" ]; then PORT=$port; fi
+    port=$(container_port) || port=""
   fi
 
   if command -v dotnet >/dev/null; then emit_check dotnet ok ".NET SDK" "$(dotnet --version 2>/dev/null)"
   else emit_check dotnet bad ".NET SDK" "missing"; minor+=(".NET isn't installed."); fi
   if [ -n "$(ls -d "$HOME"/.dotnet/tools/dotnet-ef 2>/dev/null)" ]; then emit_check ef ok "dotnet-ef" "installed"
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
-  if ((!docker_ok)); then
-    local saved
-    saved=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || saved=""
-    PORT=${saved:-$PORT}
-  fi
+  [ -n "$port" ] || port=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || port=""
+  PORT=${port:-$PORT}
   PASSWORD=$(cat "$PW_FILE" 2>/dev/null || true)
   local editors editor name
   editors=$(installed_editors)

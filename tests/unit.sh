@@ -122,6 +122,7 @@ upgrade_run() {
     wait_for() { return "$UP"; }
     docker() {
       echo "docker $*" >>"$SANDBOX/docker.log"
+      if [ -n "${BROKEN:-}" ] && { [ "$1" = create ] || [ "$1" = logs ]; }; then return 1; fi
       case "$1 ${2:-} ${4:-}" in
         "container inspect {{.State.Status}}") echo running ;;
         "container inspect {{.Image}}") echo sha256:old ;;
@@ -136,6 +137,8 @@ upgrade_run() {
 }
 UP=0 upgrade_run
 check "a newer image gets a new container with the same port, limits and volume" eval 'grep -q "docker create --name sqlunit .*-p 127.0.0.1:14330:1433 -v sqlunit-data:/var/opt/mssql --memory 4294967296b --memory-swap 4294967296b --cpus 4 " "$SANDBOX/docker.log" && grep -q "docker rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+BROKEN=1 UP=1 upgrade_run
+check "a failed docker create still brings the previous container back" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit"'
 UP=1 upgrade_run
 check "a new container that never gets ready is replaced by the previous one" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit" && ! grep -q "rm -f sqlunit-previous" "$SANDBOX/docker.log"'
 

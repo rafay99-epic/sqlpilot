@@ -97,9 +97,12 @@ final class Updater {
       return
     }
     do {
+      guard let bundled = Bundle.main.url(forResource: "update", withExtension: "sh", subdirectory: "scripts") else {
+        throw CocoaError(.fileNoSuchFile)
+      }
       // A copy, since the bundle update.sh ships in gets replaced.
       let script = fm.temporaryDirectory.appendingPathComponent("sqlpilot-update-\(UUID().uuidString).sh")
-      try fm.copyItem(at: Bundle.main.url(forResource: "update", withExtension: "sh", subdirectory: "scripts")!, to: script)
+      try fm.copyItem(at: bundled, to: script)
       let process = Process()
       process.executableURL = URL(fileURLWithPath: "/bin/bash")
       process.arguments = [script.path, String(getpid()), app.path, release.version, release.dmg.absoluteString, brew ?? ""]
