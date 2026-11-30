@@ -9,7 +9,7 @@ LOG_DIR="$HOME/Library/Logs/SQLPilot"
 log() { mkdir -p "$LOG_DIR" && printf '%s [update] %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG_DIR/$(date +%F).log"; }
 logged() { "$@" 2>&1 | while IFS= read -r line; do log "  $line"; done; return "${PIPESTATUS[0]}"; }
 version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null; }
-at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$2" ]; }
+at_least() { awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); for (i = 1; i <= (n > m ? n : m); i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0); exit 0 }'; }
 installed() { local v; v=$(version_of "$app") && [ -n "$v" ] && at_least "$v" "$version"; }
 signed_by_us() { codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\"" "$1" 2>/dev/null; }
 

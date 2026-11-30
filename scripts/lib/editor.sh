@@ -68,6 +68,9 @@ preferred_editor() {
 connection_profile() {
   local pw=${PASSWORD//\\/\\\\}
   pw=${pw//\"/\\\"}
+  pw=${pw//$'\t'/\\t}
+  pw=${pw//$'\n'/\\n}
+  pw=${pw//$'\r'/\\r}
   printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$pw" "$NAME"
 }
 

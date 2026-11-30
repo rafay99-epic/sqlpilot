@@ -50,7 +50,7 @@ upgrade_sql_server() {
     return 1
   fi
   if create_container "$port" "${mem}b" "$((cpus / 1000000000))" && docker start "$NAME" >/dev/null && wait_for 300 sql_server_up; then
-    docker rm -f "$NAME-previous" >/dev/null
+    docker rm -f "$NAME-previous" >/dev/null 2>&1 || warn "Couldn't remove the previous SQL Server container; the next update cleans it up."
     docker image rm "$old" >/dev/null 2>&1 || true
     ok "SQL Server updated"
   else
