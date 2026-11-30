@@ -17,6 +17,7 @@ server_start() {
     else die "Docker isn't installed."; fi
     wait_for 180 docker_up || die "Docker didn't start."
   fi
+  recover_swap
   say "Starting SQL Server"
   docker start "$NAME" >/dev/null 2>&1 || die "The database is missing. Use Fix it to set it up again."
   for ((i = 0; i < 90; i++)); do

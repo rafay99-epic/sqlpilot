@@ -39,7 +39,7 @@ fresh_plan() {
     hdiutil() { if [ "$1" = attach ]; then printf '/dev/disk9s1\tApple_HFS\t/Volumes/Docker\n'; fi; }
     run_as_admin() { echo "admin: $1"; }
     ditto() { :; }
-    spctl() { :; }
+    spctl() { [ -z "${SPCTL_FAIL:-}" ]; }
     install_missing arm64
     echo "NEW_DOCKER=$NEW_DOCKER"
   ) </dev/null 2>&1 # no Terminal, so no "which editor?" prompt
@@ -53,6 +53,8 @@ check "fresh Docker gets VM sizing before first launch" eval 'echo "$plan_out" |
 
 cursor_plan=$(SQLSETUP_EDITOR=cursor fresh_plan)
 check "with no editor, installs the one picked (Cursor)" eval 'echo "$cursor_plan" | grep -q "^download: Cursor" && ! echo "$cursor_plan" | grep -q "^download: VS Code"'
+unsigned=$(SQLSETUP_EDITOR=cursor SPCTL_FAIL=1 fresh_plan)
+check "a Cursor download that fails Gatekeeper is not installed" eval 'echo "$unsigned" | grep -q "didn.t pass macOS.s security check" && ! echo "$unsigned" | grep -q "Cursor installed"'
 have_cursor=$(HAVE_EDITOR=cursor fresh_plan)
 check "an installed Cursor counts: no VS Code download" eval '! echo "$have_cursor" | grep -q "^download: VS Code"'
 
@@ -127,6 +129,7 @@ upgrade_run() {
       echo "docker $*" >>"$SANDBOX/docker.log"
       if [ -n "${BROKEN:-}" ] && { [ "$1" = create ] || [ "$1" = logs ]; }; then return 1; fi
       if [ "$*" = "container inspect sqlunit-previous" ]; then [ -n "${LEFTOVER:-}" ]; return; fi
+      if [ "$*" = "container inspect sqlunit" ]; then [ -z "${MISSING:-}" ]; return; fi
       case "$1 ${2:-} ${4:-}" in
         "container inspect {{.State.Status}}") echo running ;;
         "container inspect {{.Image}}") echo sha256:old ;;
@@ -141,8 +144,10 @@ upgrade_run() {
 }
 UP=0 upgrade_run
 check "a newer image gets a new container with the same port, limits and volume" eval 'grep -q "docker create --name sqlunit .*-p 127.0.0.1:14330:1433 -v sqlunit-data:/var/opt/mssql --memory 4294967296b --memory-swap 4294967296b --cpus 4 " "$SANDBOX/docker.log" && grep -q "docker rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+LEFTOVER=1 MISSING=1 UP=0 upgrade_run
+check "a swap cut off midway brings the previous container back first" eval 'grep -m1 -E "rename sqlunit-previous sqlunit|pull" "$SANDBOX/docker.log" | grep -q "rename sqlunit-previous sqlunit"'
 LEFTOVER=1 UP=0 upgrade_run
-check "a swap cut off midway is recovered before anything else" eval 'grep -n "" "$SANDBOX/docker.log" | grep -m1 -E "rename sqlunit-previous sqlunit|pull" | grep -q "rename sqlunit-previous sqlunit"'
+check "a leftover next to a working container is removed, the working one kept" eval 'grep -m1 -E "rm -f sqlunit|pull" "$SANDBOX/docker.log" | grep -q "rm -f sqlunit-previous"'
 BROKEN=1 UP=1 upgrade_run
 check "a failed docker create still brings the previous container back" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit"'
 UP=1 upgrade_run
@@ -158,6 +163,8 @@ hdiutil create -quiet -fs HFS+ -volname SQLPilot -srcfolder "$upd/dmg" "$upd/SQL
 SQLPILOT_RELAUNCH=0 /bin/bash "$ROOT/scripts/update.sh" 999999 "$upd/apps/SQLPilot.app" 0.99 "file://$upd/SQLPilot.dmg"
 check "an update not signed with SQLPilot's Developer ID is refused, old app kept" eval "grep -q '>0.1<' '$upd/apps/SQLPilot.app/Contents/Info.plist' && [ ! -e '$upd/apps/SQLPilot.app.new' ] && grep -q 'signed by SQLPilot' '$HOME/Library/Logs/SQLPilot/$(date +%F).log'"
 
+eval "$(sed -n '/^at_least/p' "$ROOT/scripts/update.sh")"
+check "version checks compare part by part" eval '! at_least 1.0 1.0.1 && at_least 1.0.1 1.0 && at_least 0.10 0.9 && ! at_least 0.9 0.10 && at_least 0.45 0.45'
 mkdir -p "$upd/newer/SQLPilot.app/Contents"
 info_plist 1.0 "$upd/newer/SQLPilot.app"
 SQLPILOT_RELAUNCH=0 /bin/bash "$ROOT/scripts/update.sh" 999999 "$upd/newer/SQLPilot.app" 0.99 "file:///nonexistent.dmg"

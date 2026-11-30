@@ -64,12 +64,16 @@ upgrade_sql_server() {
   if ((!was_running)); then docker stop -t 60 "$NAME" >/dev/null; fi
 }
 
-# A swap cut off midway leaves "<name>-previous", the last known-good container.
+# A swap cut off midway leaves "<name>-previous". The current container wins
+# when it exists; data lives on the volume either way.
 recover_swap() {
   docker container inspect "$NAME-previous" >/dev/null 2>&1 || return 0
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker rename "$NAME-previous" "$NAME"
-  warn "Recovered SQL Server from an update that didn't finish."
+  if docker container inspect "$NAME" >/dev/null 2>&1; then
+    docker rm -f "$NAME-previous" >/dev/null 2>&1 || true
+  else
+    docker rename "$NAME-previous" "$NAME"
+    warn "Recovered SQL Server from an update that didn't finish."
+  fi
 }
 
 # Log-based so it works even if the student changed the sa password. Captured,

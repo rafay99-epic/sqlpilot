@@ -98,6 +98,7 @@ Re-run with MSSQL_SA_PASSWORD='...' or remove it: docker rm -f $NAME && docker v
 # Creates the container, or starts it and re-applies the limits. Sets PORT.
 start_sql_server() {
   step "Starting SQL Server ($NAME)"
+  recover_swap
   local state
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || state=missing
   load_password "$state"
