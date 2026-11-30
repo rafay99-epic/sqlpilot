@@ -65,25 +65,23 @@ preferred_editor() {
   echo "${pick%% *}"
 }
 
-connection_profile() {
-  local pw=${PASSWORD//\\/\\\\}
-  pw=${pw//\"/\\\"}
-  pw=${pw//$'\t'/\\t}
-  pw=${pw//$'\n'/\\n}
-  pw=${pw//$'\r'/\\r}
-  printf '{"id":"sqlserver-mac-%s","groupId":"ROOT","profileName":"Local SQL Server","server":"localhost,%s","authenticationType":"SqlLogin","user":"sa","password":"%s","savePassword":true,"database":"master","encrypt":"Mandatory","trustServerCertificate":true,"containerName":"%s"}' "$NAME" "$PORT" "$pw" "$NAME"
+# Connection details go through the environment, so the password stays out of ps.
+editor_connection() { # <settings.json> [check]
+  SQLPILOT_NAME=$NAME SQLPILOT_PORT=$PORT SQLPILOT_PASSWORD=$PASSWORD \
+    osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$@"
 }
 
 add_editor_connection() { # <settings.json>
   mkdir -p "$(dirname "$1")"
-  osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$1" "$(connection_profile)"
+  editor_connection "$1"
 }
 
+# Prints current, stale, missing, or unreadable (settings.json doesn't parse).
 editor_connection_state() { # <editor>
   local settings
   settings=$(editor_settings "$1")
   if ! grep -qs "sqlserver-mac-$NAME" "$settings"; then echo missing; return; fi
-  osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$settings" "$(connection_profile)" check 2>/dev/null || echo stale
+  editor_connection "$settings" check 2>/dev/null || echo unreadable
 }
 
 install_editor_extensions() { # <editor> <app path>
@@ -92,7 +90,8 @@ install_editor_extensions() { # <editor> <app path>
   cli=$(editor_cli "$1" "$2")
   if "$cli" --install-extension ms-mssql.mssql --force >/dev/null 2>&1; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
-  if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"; fi
+  if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"
+  else warn "Could not install the $name C# extension. Install it from the Extensions view."; fi
 }
 
 setup_editor() { # <editor> <app path>

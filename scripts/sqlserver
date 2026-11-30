@@ -50,7 +50,8 @@ case "${1:-help}" in
       for d in /Applications "$HOME/Applications"; do if [ -d "$d/Visual Studio Code.app" ]; then editor=vscode; fi; done
     fi
     case $editor in vscode | cursor) ;; *) die "usage: sqlserver ui [vscode|cursor]" ;; esac
-    port=$(docker port "$NAME" 1433/tcp | head -1 | awk -F: '{print $NF}')
+    port=$(docker container inspect -f '{{(index (index .HostConfig.PortBindings "1433/tcp") 0).HostPort}}' "$NAME" 2>/dev/null) || port=""
+    [ -n "$port" ] || die "The database isn't set up. Open SQLPilot to set it up."
     open "$editor://ms-mssql.mssql/connect?server=localhost%2C$port&database=master&user=sa&authenticationType=SqlLogin" \
       || die "Couldn't open $editor. Is it installed?" ;;
   *) cat <<'USAGE'

@@ -1,4 +1,4 @@
-// osascript -l JavaScript editor-connection.js <settings.json> <profile JSON> [check]
+// SQLPILOT_NAME=.. SQLPILOT_PORT=.. SQLPILOT_PASSWORD=.. osascript -l JavaScript editor-connection.js <settings.json> [check]
 // Prints updated or unchanged; with check, writes nothing and prints current, stale or missing.
 ObjC.import('Foundation')
 
@@ -32,27 +32,32 @@ function parseJsonc(text) {
 }
 
 function run(argv) {
-  const [path, profileJson, mode] = argv
-  const profile = JSON.parse(profileJson)
+  const [path, mode] = argv
+  const env = name => ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey(name)) || ''
+  const container = env('SQLPILOT_NAME')
+  const profile = {
+    id: `sqlserver-mac-${container}`, groupId: 'ROOT', profileName: 'Local SQL Server',
+    server: `localhost,${env('SQLPILOT_PORT')}`, authenticationType: 'SqlLogin', user: 'sa',
+    password: env('SQLPILOT_PASSWORD'), savePassword: true, database: 'master', encrypt: 'Mandatory',
+    trustServerCertificate: true, containerName: container,
+  }
+  const asList = value => Array.isArray(value) ? value : []
   const fm = $.NSFileManager.defaultManager
   const text = fm.fileExistsAtPath(path)
     ? $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null).js : ''
   const settings = text.trim() ? parseJsonc(text) : {}
-  const list = settings['mssql.connections'] || []
-  const current = list.find(c => c.profileName === profile.profileName)
-  if (mode === 'check') {
-    if (!current) return 'missing'
-    // The extension moves the password to the Keychain and leaves "".
-    const stale = current.server !== profile.server || current.user !== profile.user
-      || (current.password && current.password !== profile.password)
-    return stale ? 'stale' : 'current'
-  }
-  if (current && JSON.stringify(current) === JSON.stringify(profile)) return 'unchanged'
+  const list = asList(settings['mssql.connections'])
+  const current = list.find(c => c && c.profileName === profile.profileName)
+  // The extension moves the password to the Keychain and leaves "".
+  const isCurrent = current && current.id === profile.id && current.server === profile.server
+    && current.user === profile.user && (!current.password || current.password === profile.password)
+  if (mode === 'check') return !current ? 'missing' : isCurrent ? 'current' : 'stale'
+  if (isCurrent) return 'unchanged'
   // Back up the original once; later runs must not overwrite it with our own edits.
   if (text.trim() && !fm.fileExistsAtPath(path + '.bak-sqlserver-setup')) $(text).writeToFileAtomicallyEncodingError(path + '.bak-sqlserver-setup', true, $.NSUTF8StringEncoding, null)
   settings['mssql.connections'] = [...list.filter(c => c.profileName !== profile.profileName), profile]
   // The extension drops connections whose groupId names no existing group.
-  const groups = settings['mssql.connectionGroups'] || []
+  const groups = asList(settings['mssql.connectionGroups'])
   if (!groups.some(g => g.id === 'ROOT')) settings['mssql.connectionGroups'] = [...groups, { name: 'ROOT', id: 'ROOT' }]
   $(JSON.stringify(settings, null, 2) + '\n').writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null)
   return 'updated'

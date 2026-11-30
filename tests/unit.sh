@@ -78,7 +78,15 @@ check "second run leaves settings untouched" [ "$r2" = unchanged ]
 check "original settings backed up" grep -q 'my editor setup' "$vs.bak-sqlserver-setup"
 conn() { (source "$SETUP"; NAME=$1 PORT=$2 PASSWORD=$3; editor_settings() { echo "$vs"; }; editor_connection_state vscode); }
 check "health sees a saved connection as current, or stale after a port change" eval '[ "$(conn sqlserver 1433 Test-pw1)" = current ] && [ "$(conn sqlserver 14330 Test-pw1)" = stale ] && [ "$(conn other 1433 Test-pw1)" = missing ]'
-check "a password with quotes and backslashes survives into the profile" eval '[ "$( (source "$SETUP"; NAME=s PORT=1 PASSWORD='"'"'a"b\c'"'"'; connection_profile) | /usr/bin/python3 -I -c "import json,sys; print(json.load(sys.stdin)[\"password\"])")" = '"'"'a"b\c'"'"' ]'
+pw_back=$( (source "$SETUP"; NAME=pw PORT=1 PASSWORD=$'a"b\\c\tf\fz'; add_editor_connection "$SANDBOX/pw.json" >/dev/null)
+  osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$SANDBOX/pw.json', 4, null).js)['mssql.connections'][0].password")
+check "any password survives into the profile exactly" [ "$pw_back" = $'a"b\\c\tf\fz' ]
+printf '{ "mssql.connections": { "not": "a list" } }' >"$SANDBOX/odd.json"
+odd=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=x; add_editor_connection "$SANDBOX/odd.json") )
+check "a hand-edited mssql.connections that isn't a list is replaced, not a crash" [ "$odd" = updated ]
+printf '{ "broken": ' >"$SANDBOX/bad.json"
+bad=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=x; editor_settings() { echo "$SANDBOX/bad.json"; }; printf '{"x":"sqlserver-mac-sqlserver"' >"$SANDBOX/bad.json"; editor_connection_state vscode) )
+check "a settings.json that doesn't parse is reported as unreadable, not stale" [ "$bad" = unreadable ]
 sed -i '' 's/"password": "Test-pw1"/"password": ""/' "$vs"
 check "a password the extension moved to the Keychain still counts as current" [ "$(conn sqlserver 1433 New-pw2)" = current ]
 
@@ -124,7 +132,7 @@ upgrade_run() {
     NAME=sqlunit VOLUME=sqlunit-data PW_FILE="$SANDBOX/pw"
     echo pw >"$PW_FILE"
     docker_up() { return 0; }
-    wait_for() { return "$UP"; }
+    sql_server_ready() { return "$UP"; }
     docker() {
       echo "docker $*" >>"$SANDBOX/docker.log"
       if [ -n "${BROKEN:-}" ] && { [ "$1" = create ] || [ "$1" = logs ]; }; then return 1; fi

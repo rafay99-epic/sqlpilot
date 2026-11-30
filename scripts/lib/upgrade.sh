@@ -49,7 +49,7 @@ upgrade_sql_server() {
     warn "Could not update SQL Server; it tries again next launch."
     return 1
   fi
-  if create_container "$port" "${mem}b" "$((cpus / 1000000000))" && docker start "$NAME" >/dev/null && wait_for 300 sql_server_up; then
+  if create_container "$port" "${mem}b" "$((cpus / 1000000000))" && docker start "$NAME" >/dev/null && sql_server_ready; then
     docker rm -f "$NAME-previous" >/dev/null 2>&1 || warn "Couldn't remove the previous SQL Server container; the next update cleans it up."
     docker image rm "$old" >/dev/null 2>&1 || true
     ok "SQL Server updated"
@@ -76,10 +76,15 @@ recover_swap() {
   fi
 }
 
-# Log-based so it works even if the student changed the sa password. Captured,
-# not piped: grep -q closing early fails the pipe under pipefail.
-sql_server_up() {
-  [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || return 1
-  case $(docker logs "$NAME" 2>&1) in *"Recovery is complete"*) return 0 ;; esac
+# Up to 5 minutes; gives up as soon as the container exits. Log-based so it works
+# even if the student changed the sa password. Captured, not piped: grep -q
+# closing early fails the pipe under pipefail.
+sql_server_ready() {
+  local i
+  for ((i = 0; i < 150; i++)); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || return 1
+    case $(docker logs "$NAME" 2>&1) in *"Recovery is complete"*) return 0 ;; esac
+    sleep 2
+  done
   return 1
 }

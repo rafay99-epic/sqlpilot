@@ -69,6 +69,7 @@ status_report() {
     case $(editor_connection_state "$editor") in
       current) emit_check "$editor" ok "$name" "connected" ;;
       stale) emit_check "$editor" bad "$name" "connection out of date"; minor+=("$name's saved connection is out of date.") ;;
+      unreadable) emit_check "$editor" bad "$name" "settings.json has an error"; minor+=("$name's settings.json has an error. Open it in $name to fix it.") ;;
       *) emit_check "$editor" bad "$name" "not connected"; minor+=("$name isn't connected to the database.") ;;
     esac
   done
