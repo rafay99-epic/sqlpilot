@@ -12,6 +12,9 @@ trap 'rm -rf "$SANDBOX"' EXIT
 export HOME="$SANDBOX/home"
 mkdir -p "$HOME"
 fails=0
+# Throwaway values made at run time, so the tests carry no password literals.
+PW="pw-$RANDOM$RANDOM"
+PW2="pw-$RANDOM$RANDOM"
 
 pass() { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fails=$((fails + 1)); }
@@ -70,29 +73,29 @@ cat >"$vs" <<'JSONC'
   ],
 }
 JSONC
-vsc() { (source "$SETUP"; PORT=1433; NAME=sqlserver; PASSWORD=Test-pw1; add_editor_connection "$vs"); }
+vsc() { (source "$SETUP"; PORT=1433; NAME=sqlserver; PASSWORD=$PW; add_editor_connection "$vs"); }
 r1=$(vsc); r2=$(vsc)
 names=$(osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$vs', 4, null).js)['mssql.connections'].map(c => c.profileName).join(',')")
 check "adds Local SQL Server to a JSONC settings file, keeps other settings" eval "[ '$r1' = updated ] && grep -q '\"editor.fontSize\": 14' '$vs' && grep -q 'example.com//not-a-comment' '$vs' && [ '$names' = 'Work,Local SQL Server' ]"
 check "second run leaves settings untouched" [ "$r2" = unchanged ]
 check "original settings backed up" grep -q 'my editor setup' "$vs.bak-sqlserver-setup"
 conn() { (source "$SETUP"; NAME=$1 PORT=$2 PASSWORD=$3; editor_settings() { echo "$vs"; }; editor_connection_state vscode); }
-check "health sees a saved connection as current, or stale after a port change" eval '[ "$(conn sqlserver 1433 Test-pw1)" = current ] && [ "$(conn sqlserver 14330 Test-pw1)" = stale ] && [ "$(conn other 1433 Test-pw1)" = missing ]'
+check "health sees a saved connection as current, or stale after a port change" eval '[ "$(conn sqlserver 1433 "$PW")" = current ] && [ "$(conn sqlserver 14330 "$PW")" = stale ] && [ "$(conn other 1433 "$PW")" = missing ]'
 pw_back=$( (source "$SETUP"; NAME=pw PORT=1 PASSWORD=$'a"b\\c\tf\fz'; add_editor_connection "$SANDBOX/pw.json" >/dev/null)
   osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$SANDBOX/pw.json', 4, null).js)['mssql.connections'][0].password")
 check "any password survives into the profile exactly" [ "$pw_back" = $'a"b\\c\tf\fz' ]
 printf '{ "mssql.connections": { "not": "a list" } }' >"$SANDBOX/odd.json"
-odd=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=x; add_editor_connection "$SANDBOX/odd.json") )
+odd=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=$PW; add_editor_connection "$SANDBOX/odd.json") )
 check "a hand-edited mssql.connections that isn't a list is replaced, not a crash" [ "$odd" = updated ]
 printf '{ "broken": ' >"$SANDBOX/bad.json"
-bad=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=x; editor_settings() { echo "$SANDBOX/bad.json"; }; printf '{"x":"sqlserver-mac-sqlserver"' >"$SANDBOX/bad.json"; editor_connection_state vscode) )
+bad=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=$PW; editor_settings() { echo "$SANDBOX/bad.json"; }; printf '{"x":"sqlserver-mac-sqlserver"' >"$SANDBOX/bad.json"; editor_connection_state vscode) )
 check "a settings.json that doesn't parse is reported as unreadable, not stale" [ "$bad" = unreadable ]
-sed -i '' 's/"password": "Test-pw1"/"password": ""/' "$vs"
-check "a password the extension moved to the Keychain still counts as current" [ "$(conn sqlserver 1433 New-pw2)" = current ]
+sed -i '' "s/\"password\": \"$PW\"/\"password\": \"\"/" "$vs"
+check "a password the extension moved to the Keychain still counts as current" [ "$(conn sqlserver 1433 "$PW2")" = current ]
 
 both=$(
   source "$SETUP"
-  PORT=14330 NAME=sqlserver PASSWORD=Test-pw1
+  PORT=14330 NAME=sqlserver PASSWORD=$PW
   editor_app() { echo "/Applications/$1.app"; }
   editor_cli() { echo /usr/bin/true; }
   for e in vscode cursor; do setup_editor "$e" "$(editor_app "$e")"; done >/dev/null 2>&1
@@ -112,7 +115,7 @@ upgrade_editors=$(
   run_upgrade >/dev/null 2>&1
   grep -o '"password": "[^"]*"' "$(editor_settings cursor)"
 )
-check "the upgrade pass leaves the saved connections alone" eval 'echo "$upgrade_editors" | grep -q "\"password\": \"Test-pw1\""'
+check "the upgrade pass leaves the saved connections alone" eval 'echo "$upgrade_editors" | grep -q "\"password\": \"$PW\""'
 
 echo "Status and logs"
 fresh_home=$(mktemp -d)
