@@ -60,11 +60,16 @@ install_missing() { # <arch>
     local dest=/Applications mnt
     if [ ! -w "$dest" ]; then dest="$HOME/Applications"; mkdir -p "$dest"; fi
     if [ "$editor" = vscode ]; then
-      ditto -x -k "$tmp/vscode.zip" "$dest" || die "Could not unpack VS Code."
+      ditto -x -k "$tmp/vscode.zip" "$tmp/vscode" || die "Could not unpack VS Code."
+      spctl --assess --type execute "$tmp/vscode/Visual Studio Code.app" 2>/dev/null || die "The VS Code download didn't pass macOS's security check."
+      ditto "$tmp/vscode/Visual Studio Code.app" "$dest/Visual Studio Code.app" || die "Could not copy VS Code to $dest."
     else
       mnt=$(hdiutil attach -nobrowse -noautoopen "$tmp/Cursor.dmg" 2>/dev/null | awk -F'\t' '/\/Volumes\//{print $NF}')
       [ -n "$mnt" ] || die "Could not open the Cursor download. Run this again."
-      ditto "$mnt/Cursor.app" "$dest/Cursor.app" || { hdiutil detach -quiet "$mnt" || true; die "Could not copy Cursor to $dest."; }
+      if ! spctl --assess --type execute "$mnt/Cursor.app" 2>/dev/null || ! ditto "$mnt/Cursor.app" "$dest/Cursor.app"; then
+        hdiutil detach -quiet "$mnt" || true
+        die "The Cursor download didn't pass macOS's security check or couldn't be copied to $dest."
+      fi
       hdiutil detach -quiet "$mnt" || true
     fi
     ok "$(editor_name "$editor") installed in $dest"

@@ -9,7 +9,8 @@ LOG_DIR="$HOME/Library/Logs/SQLPilot"
 log() { mkdir -p "$LOG_DIR" && printf '%s [update] %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG_DIR/$(date +%F).log"; }
 logged() { "$@" 2>&1 | while IFS= read -r line; do log "  $line"; done; return "${PIPESTATUS[0]}"; }
 version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null; }
-installed() { [ "$(version_of "$app")" = "$version" ]; }
+at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$2" ]; }
+installed() { local v; v=$(version_of "$app") && [ -n "$v" ] && at_least "$v" "$version"; }
 signed_by_us() { codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\"" "$1" 2>/dev/null; }
 
 case $app in */SQLPilot.app) ;; *) log "ERROR: $app isn't SQLPilot.app"; exit 1 ;; esac
@@ -53,5 +54,5 @@ if ! installed; then
   rm -rf "$work"
 fi
 
-if installed; then log "updated to $version"; else log "ERROR: update to $version failed, still on $(version_of "$app")"; fi
+if installed; then log "updated to $(version_of "$app")"; else log "ERROR: update to $version failed, still on $(version_of "$app")"; fi
 [ "${SQLPILOT_RELAUNCH:-1}" = 0 ] || open "$app"

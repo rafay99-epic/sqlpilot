@@ -11,7 +11,8 @@ run_upgrade() {
     app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
   done
   [ -n "$editors" ] || say "No SQL editor installed"
-  step "Updating dotnet-ef"
+  step "Updating command-line tools"
+  install_helper
   install_dotnet_ef
   step "Updating SQL Server"
   upgrade_sql_server
@@ -20,6 +21,7 @@ run_upgrade() {
 upgrade_sql_server() {
   local state was_running=0 old new port mem cpus
   if ! docker_up; then say "Docker isn't running, so SQL Server stays on its current version"; return 0; fi
+  recover_swap
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || { say "SQL Server isn't set up"; return 0; }
   PASSWORD=$(cat "$PW_FILE" 2>/dev/null) || { warn "The saved password is missing, so SQL Server wasn't updated."; return 0; }
   [ "$state" = running ] && was_running=1
@@ -33,12 +35,20 @@ upgrade_sql_server() {
   new=$(docker image inspect -f '{{.Id}}' "$IMAGE")
   if [ "$old" = "$new" ]; then ok "SQL Server is up to date"; return 0; fi
 
-  port=$(container_port)
+  port=$(container_port) || port=""
   mem=$(docker container inspect -f '{{.HostConfig.Memory}}' "$NAME")
   cpus=$(docker container inspect -f '{{.HostConfig.NanoCpus}}' "$NAME")
+  if [ -z "$port" ] || [ "${mem:-0}" = 0 ] || [ "${cpus:-0}" = 0 ]; then
+    warn "SQL Server's container has no port or limits, so it stays on its current version."
+    return 0
+  fi
   say "Moving SQL Server to the newer version (databases are kept)..."
   docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
-  docker rename "$NAME" "$NAME-previous" || { warn "Could not update SQL Server."; return 0; }
+  if ! docker rename "$NAME" "$NAME-previous"; then
+    if ((was_running)); then docker start "$NAME" >/dev/null 2>&1 || true; fi
+    warn "Could not update SQL Server; it tries again next launch."
+    return 1
+  fi
   if create_container "$port" "${mem}b" "$((cpus / 1000000000))" && docker start "$NAME" >/dev/null && wait_for 300 sql_server_up; then
     docker rm -f "$NAME-previous" >/dev/null
     docker image rm "$old" >/dev/null 2>&1 || true
@@ -54,8 +64,18 @@ upgrade_sql_server() {
   if ((!was_running)); then docker stop -t 60 "$NAME" >/dev/null; fi
 }
 
-# Log-based so it works even if the student changed the sa password.
+# A swap cut off midway leaves "<name>-previous", the last known-good container.
+recover_swap() {
+  docker container inspect "$NAME-previous" >/dev/null 2>&1 || return 0
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rename "$NAME-previous" "$NAME"
+  warn "Recovered SQL Server from an update that didn't finish."
+}
+
+# Log-based so it works even if the student changed the sa password. Captured,
+# not piped: grep -q closing early fails the pipe under pipefail.
 sql_server_up() {
-  [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] \
-    && docker logs "$NAME" 2>&1 | grep -q "Recovery is complete"
+  [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || return 1
+  case $(docker logs "$NAME" 2>&1) in *"Recovery is complete"*) return 0 ;; esac
+  return 1
 }
