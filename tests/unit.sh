@@ -82,6 +82,35 @@ check "each run lands in today's log with its error and exit code" eval "grep -q
 check "status adds one state line to the log" grep -q '\[setup status\] notinstalled' "$today"
 rm -rf "$fresh_home"
 
+echo "SQL Server upgrade (Docker stubbed)"
+# UP=0: the container on the new image becomes ready; UP=1: it never does.
+upgrade_run() {
+  : >"$SANDBOX/docker.log"
+  (
+    source "$SETUP"
+    NAME=sqlunit VOLUME=sqlunit-data PW_FILE="$SANDBOX/pw"
+    echo pw >"$PW_FILE"
+    docker_up() { return 0; }
+    wait_for() { return "$UP"; }
+    docker() {
+      echo "docker $*" >>"$SANDBOX/docker.log"
+      case "$1 ${2:-} ${4:-}" in
+        "container inspect {{.State.Status}}") echo running ;;
+        "container inspect {{.Image}}") echo sha256:old ;;
+        "container inspect {{.HostConfig.Memory}}") echo 4294967296 ;;
+        "container inspect {{.HostConfig.NanoCpus}}") echo 4000000000 ;;
+        "container inspect "*) echo 14330 ;;
+        "image inspect "*) echo sha256:new ;;
+      esac
+    }
+    upgrade_sql_server
+  ) </dev/null >/dev/null 2>&1
+}
+UP=0 upgrade_run
+check "a newer image gets a new container with the same port, limits and volume" eval 'grep -q "docker create --name sqlunit .*-p 127.0.0.1:14330:1433 -v sqlunit-data:/var/opt/mssql --memory 4294967296b --memory-swap 4294967296b --cpus 4 " "$SANDBOX/docker.log" && grep -q "docker rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+UP=1 upgrade_run
+check "a new container that never gets ready is replaced by the previous one" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit" && ! grep -q "rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+
 echo "Updates"
 upd="$SANDBOX/update"
 mkdir -p "$upd/dmg/SQLPilot.app/Contents" "$upd/apps/SQLPilot.app/Contents"

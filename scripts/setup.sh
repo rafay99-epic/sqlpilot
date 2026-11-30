@@ -10,6 +10,8 @@
 #   setup.sh status    read-only health report for the app
 #   setup.sh start     turn the database on
 #   setup.sh stop      turn it off
+#   setup.sh upgrade   after an app update: newest extensions, dotnet-ef and
+#                      SQL Server 2022 image, databases kept
 #
 # Overrides: MSSQL_SA_PASSWORD, MSSQL_PORT, MSSQL_CONTAINER, MSSQL_IMAGE,
 #            MSSQL_MEMORY_MB, MSSQL_CPUS (integer), SQLSETUP_SKIP_APPS=1,
@@ -69,6 +71,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     status) LOG_TAG=status; status_report ;;
     start)  log_begin start; server_start ;;
     stop)   log_begin stop; server_stop ;;
-    *) echo "usage: setup.sh [setup|status|start|stop]" >&2; exit 2 ;;
+    upgrade) log_begin upgrade; run_upgrade ;;
+    *) echo "usage: setup.sh [setup|status|start|stop|upgrade]" >&2; exit 2 ;;
   esac
 fi

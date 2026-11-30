@@ -86,14 +86,15 @@ add_editor_connection() { # <settings.json>
   osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$1" "$profile"
 }
 
-# Installs the SQL Server and C# extensions, then saves the connection.
+# Installs the SQL Server and C# extensions, or updates them to the newest
+# (--force), then saves the connection.
 setup_editor() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
   cli=$(editor_cli "$1" "$2")
-  if "$cli" --install-extension ms-mssql.mssql >/dev/null 2>&1; then ok "$name: SQL Server extension"
+  if "$cli" --install-extension ms-mssql.mssql --force >/dev/null 2>&1; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
-  if "$cli" --install-extension "$(editor_csharp "$1")" >/dev/null 2>&1; then ok "$name: C# extension"; fi
+  if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"; fi
   if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$name: saved connection \"Local SQL Server\""
   else warn "Could not add the $name connection; add it by hand with the details below."; fi
 }

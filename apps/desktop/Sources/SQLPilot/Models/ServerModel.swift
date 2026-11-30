@@ -106,6 +106,8 @@ final class ServerModel {
     }
     if status == 0 {
       Log.info("Setup finished")
+      // Setup just fetched the newest tools; no upgrade pass for this version.
+      UserDefaults.standard.set(AppVersion.short, forKey: Self.toolsVersionKey)
       await refresh()
       if phase == .on { openEditor() }
     } else {
@@ -113,6 +115,40 @@ final class ServerModel {
       phase = .broken(failure ?? "Setup stopped before it finished.")
       await refresh(keepPhase: true)
     }
+  }
+
+  private static let toolsVersionKey = "toolsUpdatedFor"
+
+  /// On the first launch of a new SQLPilot version, brings the student's tools
+  /// along (setup.sh upgrade): newest editor extensions, dotnet-ef and SQL
+  /// Server 2022 image, databases kept. Runs once per version; if the server
+  /// is busy or broken, or the pass fails, it tries again next launch. Off in
+  /// debug builds, whose version changes with every commit.
+  func upgradeIfUpdated() async {
+    #if !DEBUG
+    let defaults = UserDefaults.standard
+    guard defaults.string(forKey: Self.toolsVersionKey) != AppVersion.short else { return }
+    switch phase {
+    case .notInstalled:
+      break  // setup will fetch the newest tools anyway
+    case .on, .off:
+      Log.info("Updating tools for SQLPilot \(AppVersion.short)")
+      phase = .upgrading("")
+      let status = await run(.upgrade) { raw in
+        guard let line = ScriptLine(raw) else { return }
+        switch line.kind {
+        case "progress": self.phase = .upgrading(line.fields.last ?? "")
+        case "detail": self.phase = .upgrading(line.text)
+        default: return
+        }
+      }
+      await refresh()
+      guard status == 0 else { return }
+    default:
+      return
+    }
+    defaults.set(AppVersion.short, forKey: Self.toolsVersionKey)
+    #endif
   }
 
   func start() async {

@@ -11,15 +11,17 @@ install_helper() {
   ok "sqlserver helper (type: sqlserver)"
 }
 
-# Installs the EF Core CLI matching the installed .NET SDK's major version.
+# Installs the EF Core CLI, or updates it to the newest release for the
+# installed .NET SDK's major version.
 install_dotnet_ef() {
   if ! command -v dotnet >/dev/null; then warn ".NET SDK not installed."; return 0; fi
-  if dotnet tool list --global | grep -q '^dotnet-ef '; then
-    ok "dotnet-ef $(dotnet tool list --global | awk '$1 == "dotnet-ef" {print $2}')"
-  elif dotnet tool install --global dotnet-ef --version "$(dotnet --version | cut -d. -f1).*" >/dev/null 2>&1; then
-    ok "dotnet-ef $(dotnet tool list --global | awk '$1 == "dotnet-ef" {print $2}') installed"
+  local verb=install version
+  if dotnet tool list --global | grep -q '^dotnet-ef '; then verb=update; fi
+  if dotnet tool "$verb" --global dotnet-ef --version "$(dotnet --version | cut -d. -f1).*" >/dev/null 2>&1; then
+    version=$(dotnet tool list --global | awk '$1 == "dotnet-ef" {print $2}')
+    ok "dotnet-ef $version"
   else
-    warn "Could not install dotnet-ef. Try: dotnet tool install --global dotnet-ef"
+    warn "Could not $verb dotnet-ef. Try: dotnet tool $verb --global dotnet-ef"
   fi
   # ~/.dotnet/tools must be on PATH for `dotnet ef` in new shells.
   add_to_path '.dotnet/tools'

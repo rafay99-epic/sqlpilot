@@ -109,11 +109,7 @@ start_sql_server() {
     fi
     say "Downloading SQL Server (about 1.5 GB the first time)..."
     docker pull --platform linux/amd64 "$IMAGE" >/dev/null || die "SQL Server download failed. Check your internet connection."
-    # Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
-    docker run -d --name "$NAME" --platform linux/amd64 \
-      -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
-      -p "127.0.0.1:$PORT:1433" -v "$VOLUME:/var/opt/mssql" "${limits[@]}" \
-      --restart unless-stopped "$IMAGE" >/dev/null
+    create_container "$PORT" "${MEM}m" "$CPUS" && docker start "$NAME" >/dev/null || die "Could not create the SQL Server container."
     ok "Container created"
   elif [ "$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME")" != "$((MEM * 1048576)) $((CPUS * 1000000000))" ]; then
     # SQL Server reads its memory limit at startup, so a change needs a restart.
@@ -130,6 +126,16 @@ start_sql_server() {
   # The port of an existing container wins over MSSQL_PORT.
   PORT=$(docker port "$NAME" 1433/tcp | head -1 | awk -F: '{print $NF}')
   wait_until_ready
+}
+
+# The SQL Server container, stopped. Setup and upgrade both make it here.
+# Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
+create_container() { # <port> <memory, e.g. 4096m> <cpus>
+  docker create --name "$NAME" --platform linux/amd64 \
+    -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
+    -p "127.0.0.1:$1:1433" -v "$VOLUME:/var/opt/mssql" \
+    --memory "$2" --memory-swap "$2" --cpus "$3" \
+    --restart unless-stopped "$IMAGE" >/dev/null
 }
 
 wait_until_ready() {

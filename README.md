@@ -12,7 +12,7 @@ SQLPilot is a small Mac app (Apple Silicon or Intel) that gives students a local
 - sets up Microsoft's SQL Server extension in VS Code, Cursor, or both, and opens it connected, on its Object Explorer (like SSMS)
 - lives in the menu bar too, with Start, Stop and Open SQL Editor
 - keeps a daily log of everything it does, including crashes
-- updates itself: checks GitHub for a new release on launch and every 6 hours, and installs it in place (through Homebrew when it came from the cask)
+- updates itself: checks GitHub for a new release on launch and every 6 hours, installs it in place (through Homebrew when it came from the cask), then brings the student's tools up to date too
 
 ## Install
 
@@ -57,7 +57,7 @@ scripts/           the engine, bundled into the app
   setup.sh         entry point: setup (install or repair), status, start, stop
   update.sh        installs an update after the app quits, then reopens it
   lib/             one file per job: ui, log, plan, system, docker, install,
-                   steps, server, status, editor, helper
+                   steps, server, status, editor, helper, upgrade
   sqlserver        the Terminal helper setup installs
 tests/
   unit.sh          fast setup.sh and update.sh tests, no Docker (CI runs these)
@@ -77,6 +77,16 @@ SQLPilot works with VS Code and Cursor. Setup and Repair configure every one tha
 
 The app checks the [latest release](https://github.com/rafay99-epic/sqlpilot/releases/latest) on launch and every 6 hours (**SQLPilot > Check for Updates…** checks now). **Update** quits the app and hands over to `scripts/update.sh`, which upgrades the Homebrew cask when SQLPilot came from it, otherwise downloads the DMG, and only installs an app of the right version signed with the Syntax Labs Developer ID. Then it reopens SQLPilot. The database keeps running throughout. Debug builds don't check.
 
+On the first launch of a new version, the app runs `setup.sh upgrade` once, shown as "Updating tools…":
+
+- the SQL Server and C# extensions in every installed editor, updated to the newest
+- dotnet-ef, updated to the newest release for the installed .NET major version
+- the newest SQL Server 2022 image. When it changed, the container moves onto it with the same port, limits and volume, so every database stays. The old container is kept until the new one is ready and comes back if it isn't. The server ends on or off, as it was. If Docker isn't running, SQL Server waits for the next update.
+
+It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also brings the extensions and dotnet-ef up to date.
+
+Versions come from the commit count (see Versions), so every merge to `main` is a new version and gets this pass.
+
 ## Sizing
 
 | Mac RAM | SQL Server gets | CPUs |
@@ -90,7 +100,7 @@ Override with `MSSQL_MEMORY_MB` and `MSSQL_CPUS`. The server listens on `127.0.0
 
 ## Terminal use
 
-`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`), and setup installs a `sqlserver` helper:
+`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`, `upgrade`), and setup installs a `sqlserver` helper:
 
 ```
 sqlserver ui [vscode|cursor]         open the SQL editor connected, Object Explorer like SSMS

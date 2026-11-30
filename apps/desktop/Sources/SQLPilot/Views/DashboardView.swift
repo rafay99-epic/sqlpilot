@@ -12,6 +12,20 @@ struct DashboardView: View {
         if let release = updater.available {
           UpdateSection(release: release)
         }
+        if case let .upgrading(detail) = model.phase {
+          Section {
+            Label {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Updating your tools for this version").font(.headline)
+                Text(detail.isEmpty ? "SQL editor extensions, dotnet-ef and SQL Server" : detail)
+                  .foregroundStyle(.secondary)
+                  .lineLimit(2)
+              }
+            } icon: {
+              Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tint)
+            }
+          }
+        }
         if case let .broken(reason) = model.phase {
           ProblemSection(title: "SQL Server can't start", message: reason, severity: .red)
         } else if let minor = model.report.minor, !model.phase.isBusy {

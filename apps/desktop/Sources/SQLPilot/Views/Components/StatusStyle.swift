@@ -26,6 +26,7 @@ extension ServerPhase {
     case .checking: "Checking…"
     case .notInstalled: "Not set up"
     case .installing: "Setting up…"
+    case .upgrading: "Updating tools…"
     case .off: "Stopped"
     case .starting: "Starting…"
     case .on: "Running"
@@ -37,7 +38,7 @@ extension ServerPhase {
   var tint: Color {
     switch self {
     case .on: .green
-    case .starting, .stopping, .installing: .orange
+    case .starting, .stopping, .installing, .upgrading: .orange
     case .broken: .red
     default: .secondary
     }
