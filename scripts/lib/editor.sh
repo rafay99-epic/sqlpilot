@@ -2,7 +2,9 @@
 # The SQL editor: VS Code or Cursor (a VS Code fork with the same layout under
 # its own names), each with Microsoft's SQL Server extension and the saved
 # "Local SQL Server" connection. Setup configures every editor that's
-# installed; with none, it installs the one the student picks.
+# installed; with none, it installs the one the student picks. There is one
+# SQL Server: every editor's profile points at the same container, port and
+# password, so both editors can be open at once on the same databases.
 # Sourced by setup.sh; defines functions only.
 
 EDITORS="vscode cursor"
@@ -87,16 +89,22 @@ add_editor_connection() { # <settings.json>
 }
 
 # Installs the SQL Server and C# extensions, or updates them to the newest
-# (--force), then saves the connection.
-setup_editor() { # <editor> <app path>
+# (--force). Leaves the saved connection alone.
+install_editor_extensions() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
   cli=$(editor_cli "$1" "$2")
   if "$cli" --install-extension ms-mssql.mssql --force >/dev/null 2>&1; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
   if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"; fi
-  if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$name: saved connection \"Local SQL Server\""
-  else warn "Could not add the $name connection; add it by hand with the details below."; fi
+}
+
+# Extensions plus the saved connection to the one SQL Server. Needs PORT and
+# PASSWORD of the running setup.
+setup_editor() { # <editor> <app path>
+  install_editor_extensions "$1" "$2"
+  if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$(editor_name "$1"): saved connection \"Local SQL Server\""
+  else warn "Could not add the $(editor_name "$1") connection; add it by hand with the details below."; fi
 }
 
 # The link that opens the editor connected, on the SSMS-style Object Explorer.

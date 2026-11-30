@@ -7,9 +7,10 @@ run_upgrade() {
   take_lock
   STEP_TOTAL=3
   step "Updating the SQL editor"
+  # Extensions only: the saved connections already point at the one server.
   local editor app
   for editor in $(installed_editors); do
-    app=$(editor_app "$editor") && setup_editor "$editor" "$app"
+    app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
   done
   [ -n "$(installed_editors)" ] || say "No SQL editor installed"
   step "Updating dotnet-ef"

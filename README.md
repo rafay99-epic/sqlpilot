@@ -73,6 +73,8 @@ The app holds no install logic. It runs the bundled `scripts/setup.sh` with `SQL
 
 SQLPilot works with VS Code and Cursor. Setup and Repair configure every one that's installed (SQL Server extension, a C# extension, and the saved "Local SQL Server" connection). If neither is installed, the student picks one on the Install screen (or at the Terminal prompt) and setup installs it. With both installed, a picker next to **Open** chooses which one opens; the `sqlserver ui` helper uses the same pick.
 
+There is only ever one SQL Server. Both editors save the same "Local SQL Server" profile (same container, port and password), so VS Code and Cursor can be open at the same time on the same databases, and the switch in SQLPilot turns that one server on and off for both. Setup is locked so two runs can't overlap, and the upgrade pass updates extensions without touching the saved connections.
+
 ## Updates
 
 The app checks the [latest release](https://github.com/rafay99-epic/sqlpilot/releases/latest) on launch and every 6 hours (**SQLPilot > Check for Updates…** checks now). **Update** quits the app and hands over to `scripts/update.sh`, which upgrades the Homebrew cask when SQLPilot came from it, otherwise downloads the DMG, and only installs an app of the right version signed with the Syntax Labs Developer ID. Then it reopens SQLPilot. The database keeps running throughout. Debug builds don't check.

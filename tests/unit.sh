@@ -73,6 +73,30 @@ check "adds Local SQL Server to a JSONC settings file, keeps other settings" eva
 check "second run leaves settings untouched" [ "$r2" = unchanged ]
 check "original settings backed up" grep -q 'my editor setup' "$vs.bak-sqlserver-setup"
 
+both=$(
+  source "$SETUP"
+  PORT=14330 NAME=sqlserver PASSWORD=Test-pw1
+  editor_app() { echo "/Applications/$1.app"; }
+  editor_cli() { echo /usr/bin/true; }
+  for e in vscode cursor; do setup_editor "$e" "$(editor_app "$e")"; done >/dev/null 2>&1
+  for e in vscode cursor; do
+    osascript -l JavaScript -e "JSON.stringify(JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$(editor_settings "$e")', 4, null).js)['mssql.connections'])"
+  done
+)
+check "VS Code and Cursor get the same connection to the one SQL Server" eval '[ "$(echo "$both" | sort -u | wc -l | tr -d " ")" = 1 ] && echo "$both" | head -1 | grep -q "localhost,14330"'
+upgrade_editors=$(
+  source "$SETUP"
+  editor_app() { echo "/Applications/$1.app"; }
+  editor_cli() { echo /usr/bin/true; }
+  PASSWORD="" PORT=1433
+  take_lock() { :; }
+  install_dotnet_ef() { :; }
+  upgrade_sql_server() { :; }
+  run_upgrade >/dev/null 2>&1
+  grep -o '"password": "[^"]*"' "$(editor_settings cursor)"
+)
+check "the upgrade pass leaves the saved connections alone" eval 'echo "$upgrade_editors" | grep -q "\"password\": \"Test-pw1\""'
+
 echo "Status and logs"
 fresh_home=$(mktemp -d)
 check "status says not installed on a fresh Mac" eval '[ "$(env HOME="$fresh_home" MSSQL_CONTAINER=sqlunit-none SQLSETUP_UI=1 /bin/bash "$SETUP" status | sed -n "s/^state|//p")" = notinstalled ]'
