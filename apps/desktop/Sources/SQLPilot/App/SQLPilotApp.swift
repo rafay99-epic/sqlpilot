@@ -6,6 +6,7 @@ struct SQLPilotApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
   // SwiftUI creates the App once, so the model lives for the process.
   @State private var model = ServerModel()
+  @State private var updater = Updater()
 
   init() {
     // Unit tests host the app; keep their launches out of the student's log.
@@ -20,7 +21,11 @@ struct SQLPilotApp: App {
     Window("SQLPilot", id: "main") {
       ContentView()
         .environment(model)
-        .task { await model.refreshIfIdle() }
+        .environment(updater)
+        .task {
+          updater.startChecking()
+          await model.refreshIfIdle()
+        }
         // Re-check whenever the student comes back to the app.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
           Task { await model.refreshIfIdle() }
@@ -28,7 +33,7 @@ struct SQLPilotApp: App {
     }
     .windowStyle(.hiddenTitleBar)
     .windowResizability(.contentSize)
-    .commands { AppCommands(model: model) }
+    .commands { AppCommands(model: model, updater: updater) }
 
     Window("About SQLPilot", id: "about") {
       AboutView()
@@ -38,7 +43,7 @@ struct SQLPilotApp: App {
 
     // Static icon per state; it only changes when the server does.
     MenuBarExtra {
-      MenuBarMenu().environment(model)
+      MenuBarMenu().environment(model).environment(updater)
     } label: {
       Image(systemName: model.isOn ? "cylinder.fill" : "cylinder")
     }

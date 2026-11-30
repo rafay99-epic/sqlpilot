@@ -18,6 +18,26 @@ final class ServerModel {
   var isOn: Bool { phase == .on }
   var canToggle: Bool { phase == .on || phase == .off }
 
+  /// The student's editor pick, kept in defaults where the `sqlserver ui`
+  /// helper reads it too.
+  private var preferredEditor = Editor(rawValue: UserDefaults.standard.string(forKey: "editor") ?? "") {
+    didSet { UserDefaults.standard.set(preferredEditor?.rawValue, forKey: "editor") }
+  }
+
+  /// The editor Open uses: the pick if it's installed, else the first one
+  /// installed. With none installed, the one setup will install. The pickers
+  /// set it when both or neither are installed.
+  var editor: Editor {
+    get {
+      let installed = report.editors
+      if let pick = preferredEditor, installed.isEmpty || installed.contains(pick) { return pick }
+      return installed.first ?? .vscode
+    }
+    set { preferredEditor = newValue }
+  }
+
+  var canOpenEditor: Bool { isOn && !report.editors.isEmpty }
+
   // MARK: Checking
 
   /// For automatic triggers (window opens, app comes to the front): skips
@@ -66,14 +86,15 @@ final class ServerModel {
   // MARK: Actions
 
   /// First-time install, and the repair behind every "Repair" button:
-  /// setup.sh is safe to re-run and fixes whatever is missing.
+  /// setup.sh is safe to re-run and fixes whatever is missing. It sets up
+  /// every installed editor, and installs `editor` when there's none.
   func setup() async {
     guard !phase.isBusy || phase == .checking else { return }
     Log.info("Setup or repair started")
     var progress = SetupProgress()
     phase = .installing(progress)
     var failure: String?
-    let status = await run(.setup) { raw in
+    let status = await run(.setup, environment: ["SQLSETUP_EDITOR": editor.rawValue]) { raw in
       guard let line = ScriptLine(raw) else { return }
       switch line.kind {
       case "progress": progress = SetupProgress(step: Int(line.fields[0]) ?? progress.step)
@@ -86,7 +107,7 @@ final class ServerModel {
     if status == 0 {
       Log.info("Setup finished")
       await refresh()
-      if phase == .on { SQLEditor.open(port: report.port) }
+      if phase == .on { openEditor() }
     } else {
       Log.error("Setup failed: \(failure ?? "exit \(status)")")
       phase = .broken(failure ?? "Setup stopped before it finished.")
@@ -124,7 +145,8 @@ final class ServerModel {
   }
 
   func openEditor() {
-    SQLEditor.open(port: report.port)
+    guard !report.editors.isEmpty else { return }
+    editor.open(port: report.port)
   }
 
   func copyConnectionString() {
@@ -141,8 +163,8 @@ final class ServerModel {
 
   // MARK: Script
 
-  private func run(_ command: SetupScript.Command, onLine: (String) -> Void) async -> Int32 {
-    let status = await script.run(command, onLine: onLine)
+  private func run(_ command: SetupScript.Command, environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
+    let status = await script.run(command, environment: environment, onLine: onLine)
     if status != 0 { Log.error("setup.sh \(command.rawValue) exited with \(status)") }
     return status
   }

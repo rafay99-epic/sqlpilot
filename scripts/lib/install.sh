@@ -1,17 +1,18 @@
 # shellcheck shell=bash
-# Installs Rosetta, Docker Desktop, .NET SDK and VS Code when missing.
+# Installs Rosetta, Docker Desktop, .NET SDK and an editor when missing.
 # Sourced by setup.sh; defines functions only.
 
 # Downloads everything missing, then installs the parts that need root in a
 # single password prompt. Sets NEW_DOCKER=1 when Docker Desktop was installed.
+# An editor is installed only when neither VS Code nor Cursor is there.
 install_missing() { # <arch>
-  local arch=$1 tmp admin=() names=() docker_mnt=""
-  local need_rosetta=0 need_docker=0 need_dotnet=0 need_code=0
+  local arch=$1 tmp admin=() names=() docker_mnt="" editor=""
+  local need_rosetta=0 need_docker=0 need_dotnet=0
   if [ "$arch" = arm64 ] && [ ! -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ]; then need_rosetta=1; names+=("Rosetta 2"); fi
   if ! docker_up && [ ! -d "$DOCKER_APP" ] && ! command -v colima >/dev/null; then need_docker=1; names+=("Docker Desktop"); fi
   if [ -z "${SQLSETUP_SKIP_APPS:-}" ]; then
     if ! command -v dotnet >/dev/null; then need_dotnet=1; names+=(".NET SDK $DOTNET_CHANNEL"); fi
-    if ! vscode_app >/dev/null; then need_code=1; names+=("VS Code"); fi
+    if [ -z "$(installed_editors)" ]; then editor=$(editor_to_install); names+=("$(editor_name "$editor")"); fi
   fi
   if ((${#names[@]} == 0)); then ok "Everything needed is already installed"; return 0; fi
 
@@ -39,9 +40,10 @@ install_missing() { # <arch>
     download "https://aka.ms/dotnet/$DOTNET_CHANNEL/dotnet-sdk-osx-$rid.pkg" "$tmp/dotnet.pkg" ".NET SDK (~250 MB)"
     admin+=("installer -pkg $(printf '%q' "$tmp/dotnet.pkg") -target /")
   fi
-  if ((need_code)); then
-    download "https://update.code.visualstudio.com/latest/darwin-$([ "$arch" = arm64 ] && echo arm64 || echo x64)/stable" "$tmp/vscode.zip" "VS Code (~150 MB)"
-  fi
+  case $editor in
+    vscode) download "https://update.code.visualstudio.com/latest/darwin-$rid/stable" "$tmp/vscode.zip" "VS Code (~150 MB)" ;;
+    cursor) download "https://api2.cursor.sh/updates/download/golden/darwin-$rid/cursor/latest" "$tmp/Cursor.dmg" "Cursor (~300 MB)" ;;
+  esac
 
   if ((${#admin[@]})); then
     say "macOS will ask for your password once."
@@ -55,11 +57,18 @@ install_missing() { # <arch>
   if [ -n "$docker_mnt" ]; then hdiutil detach -quiet "$docker_mnt" || true; NEW_DOCKER=1; ok "Docker Desktop installed"; fi
   if ((need_rosetta)); then ok "Rosetta 2 installed"; fi
   if ((need_dotnet)); then ok ".NET SDK $(dotnet --version 2>/dev/null) installed"; fi
-  if ((need_code)); then
-    local dest=/Applications
+  if [ -n "$editor" ]; then
+    local dest=/Applications mnt
     if [ ! -w "$dest" ]; then dest="$HOME/Applications"; mkdir -p "$dest"; fi
-    ditto -x -k "$tmp/vscode.zip" "$dest" || die "Could not unpack VS Code."
-    ok "VS Code installed in $dest"
+    if [ "$editor" = vscode ]; then
+      ditto -x -k "$tmp/vscode.zip" "$dest" || die "Could not unpack VS Code."
+    else
+      mnt=$(hdiutil attach -nobrowse -noautoopen "$tmp/Cursor.dmg" 2>/dev/null | awk -F'\t' '/\/Volumes\//{print $NF}')
+      [ -n "$mnt" ] || die "Could not open the Cursor download. Run this again."
+      ditto "$mnt/Cursor.app" "$dest/Cursor.app" || { hdiutil detach -quiet "$mnt" || true; die "Could not copy Cursor to $dest."; }
+      hdiutil detach -quiet "$mnt" || true
+    fi
+    ok "$(editor_name "$editor") installed in $dest"
   fi
   rm -rf "$tmp"
 }

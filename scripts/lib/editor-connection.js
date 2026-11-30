@@ -1,5 +1,5 @@
-// Adds or updates the "Local SQL Server" profile in VS Code's settings.json.
-// Run by lib/vscode.sh: osascript -l JavaScript vscode-connection.js <settings.json> <profile JSON>
+// Adds or updates the "Local SQL Server" profile in VS Code or Cursor settings.json.
+// Run by lib/editor.sh: osascript -l JavaScript editor-connection.js <settings.json> <profile JSON>
 // Prints "updated" or "unchanged".
 ObjC.import('Foundation')
 function run(argv) {

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Small helpers: Docker checks, waiting, downloads, admin prompts, VS Code lookup.
+# Small helpers: Docker checks, waiting, downloads, admin prompts.
 # Sourced by setup.sh; defines functions only.
 
 docker_up() { docker info >/dev/null 2>&1; }
@@ -10,14 +10,6 @@ wait_for() { # wait_for <seconds> <command...>
   for ((i = 0; i < secs; i += 2)); do
     "$@" && return 0
     sleep 2
-  done
-  return 1
-}
-
-vscode_app() {
-  local app
-  for app in "/Applications/Visual Studio Code.app" "$HOME/Applications/Visual Studio Code.app"; do
-    if [ -d "$app" ]; then echo "$app"; return 0; fi
   done
   return 1
 }

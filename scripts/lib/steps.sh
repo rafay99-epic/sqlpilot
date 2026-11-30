@@ -150,17 +150,20 @@ wait_until_ready() {
   die "SQL Server did not become ready. Check: docker logs $NAME"
 }
 
-# The sqlserver helper, dotnet-ef and VS Code.
+# The sqlserver helper, dotnet-ef and every installed editor.
 setup_tools() {
   step "Tools"
   install_helper
   install_dotnet_ef
-  local app
-  if [ -z "${SQLSETUP_SKIP_APPS:-}" ] && app=$(vscode_app); then setup_vscode "$app"; fi
+  [ -z "${SQLSETUP_SKIP_APPS:-}" ] || return 0
+  local editor app
+  for editor in $(installed_editors); do
+    app=$(editor_app "$editor") && setup_editor "$editor" "$app"
+  done
 }
 
 # Writes ~/.sqlserver-mac/connection.txt; in Terminal also prints a summary
-# and opens VS Code. The app shows its own screen instead.
+# and opens the SQL editor. The app shows its own screen instead.
 finish() {
   local conn="Server=localhost,$PORT;Database=YourDb;User Id=sa;Password=$PASSWORD;TrustServerCertificate=True;"
   cat >"$CONFIG_DIR/connection.txt" <<EOF
@@ -173,8 +176,8 @@ $conn
 
 Limits: ${MEM} MB RAM, $CPUS CPUs (re-run setup with MSSQL_MEMORY_MB / MSSQL_CPUS to change)
 
-VS Code (SSMS-style Object Explorer): run "sqlserver ui", or click the SQL
-Server icon in VS Code's sidebar > "Local SQL Server".
+SQL editor (SSMS-style Object Explorer): run "sqlserver ui", or click the SQL
+Server icon in the VS Code or Cursor sidebar > "Local SQL Server".
 
 Helper (new Terminal windows): sqlserver help
 EOF
@@ -190,7 +193,7 @@ EOF
     Password:  $PASSWORD   (copied to clipboard)
     Limits:    ${MEM} MB RAM, $CPUS CPUs
 
-    VS Code is opening, connected, on the Object Explorer (like SSMS):
+    Your SQL editor is opening, connected, on the Object Explorer (like SSMS):
       Databases, Security, Server Objects in the tree on the left
       Right-click the server > New Query, type SQL, click Run
       Later, reopen it with: sqlserver ui
@@ -206,8 +209,8 @@ EOF
 
     Saved to ~/.sqlserver-mac/connection.txt. Not using it? sqlserver stop
 EOF
-  local app
-  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && app=$(vscode_app); then open_sql_editor "$app"; fi
+  local editor
+  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$(editor_url "$editor")" || true; fi
   # A clean exit lets Terminal close this window (its default for most profiles).
   if [ -t 0 ]; then read -r -t 60 -p $'\nThis window closes in 60 seconds. Press Return to close it now. ' _ || true; fi
 }

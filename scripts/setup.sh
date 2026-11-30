@@ -1,9 +1,9 @@
 #!/bin/bash
 # SQLPilot's engine: a local SQL Server for .NET coursework on any Mac.
-# Installs whatever is missing (Rosetta, Docker Desktop, .NET SDK, VS Code)
-# behind one password prompt, runs SQL Server 2022 sized to this Mac's RAM and
-# CPUs, connects VS Code's SQL Server extension, and installs the `sqlserver`
-# helper. Safe to re-run: it reuses the container and password and fixes
+# Installs whatever is missing (Rosetta, Docker Desktop, .NET SDK, and VS Code
+# or Cursor if neither is there) behind one password prompt, runs SQL Server
+# 2022 sized to this Mac's RAM and CPUs, connects the SQL Server extension in
+# every installed editor, and installs the `sqlserver` helper. Safe to re-run: it reuses the container and password and fixes
 # whatever is missing, which is what the app's Repair button does.
 #
 #   setup.sh [setup]   install or repair (default)
@@ -13,6 +13,7 @@
 #
 # Overrides: MSSQL_SA_PASSWORD, MSSQL_PORT, MSSQL_CONTAINER, MSSQL_IMAGE,
 #            MSSQL_MEMORY_MB, MSSQL_CPUS (integer), SQLSETUP_SKIP_APPS=1,
+#            SQLSETUP_EDITOR=vscode|cursor (which to install if neither is),
 #            SQLSETUP_UI=1 (app output mode, see lib/ui.sh)
 #
 # Logs: ~/Library/Logs/SQLPilot/YYYY-MM-DD.log (shared with the app, kept 14 days)
@@ -29,7 +30,6 @@ PW_FILE="$CONFIG_DIR/sa_password"
 LOCK_DIR="$CONFIG_DIR/.lock"
 DOCKER_APP=/Applications/Docker.app
 DOCKER_SETTINGS="$HOME/Library/Group Containers/group.com.docker/settings-store.json"
-VSCODE_SETTINGS="$HOME/Library/Application Support/Code/User/settings.json"
 SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 DOTNET_CHANNEL=10.0
 
@@ -37,7 +37,7 @@ DOTNET_CHANNEL=10.0
 MIN_SQL_MB=2560
 # Room the Docker VM needs on top of the container (kernel, dockerd).
 VM_OVERHEAD_MB=768
-# Docker Desktop + SQL Server image + .NET SDK + VS Code, with headroom.
+# Docker Desktop + SQL Server image + .NET SDK + an editor, with headroom.
 MIN_FREE_GB=8
 
 # Apps launched from Finder get a bare PATH.

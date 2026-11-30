@@ -4,7 +4,8 @@
 
 # Prints one "check|id|ok/bad/off/info|label|detail" line per part, then
 # "state|notinstalled/broken/off/starting/on", plus "reason|..." when broken,
-# "minor|..." for problems that don't stop the server, and "port|...".
+# "minor|..." for problems that don't stop the server, "editors|..." (the
+# installed ones: vscode, cursor, both or none) and "port|...".
 # Read-only: never installs or changes anything.
 status_report() {
   local issues=() minor=() state docker_ok=0 container=unknown
@@ -56,15 +57,19 @@ status_report() {
   else emit_check dotnet bad ".NET SDK" "missing"; minor+=(".NET isn't installed."); fi
   if [ -n "$(ls -d "$HOME"/.dotnet/tools/dotnet-ef 2>/dev/null)" ]; then emit_check ef ok "dotnet-ef" "installed"
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
-  if vscode_app >/dev/null; then
-    emit_check vscode ok "VS Code" "installed"
-    if ls -d "$HOME"/.vscode/extensions/ms-mssql.mssql-* >/dev/null 2>&1; then emit_check mssql ok "SQL Server extension" "installed"
-    else emit_check mssql bad "SQL Server extension" "missing"; minor+=("The SQL editor isn't set up."); fi
-    if grep -qs "sqlserver-mac-$NAME" "$VSCODE_SETTINGS"; then emit_check connection ok "Saved connection" "Local SQL Server"
-    else emit_check connection bad "Saved connection" "missing"; minor+=("The SQL editor isn't connected."); fi
-  else
-    emit_check vscode bad "VS Code" "missing"; minor+=("The SQL editor isn't installed.")
-  fi
+  local editors editor name
+  editors=$(installed_editors)
+  for editor in $editors; do
+    name=$(editor_name "$editor")
+    if ! ls -d "$(editor_extensions "$editor")"/ms-mssql.mssql-* >/dev/null 2>&1; then
+      emit_check "$editor" bad "$name" "SQL Server extension missing"; minor+=("The SQL editor in $name isn't set up.")
+    elif ! grep -qs "sqlserver-mac-$NAME" "$(editor_settings "$editor")"; then
+      emit_check "$editor" bad "$name" "not connected"; minor+=("$name isn't connected to the database.")
+    else
+      emit_check "$editor" ok "$name" "connected"
+    fi
+  done
+  if [ -z "$editors" ]; then emit_check editor bad "SQL editor" "missing"; minor+=("The SQL editor isn't installed."); fi
   if [ -x "$CONFIG_DIR/bin/sqlserver" ]; then emit_check helper ok "sqlserver command" "installed"
   else emit_check helper bad "sqlserver command" "missing"; minor+=("The sqlserver command is missing."); fi
 
@@ -78,5 +83,6 @@ status_report() {
   echo "state|$state"
   if ((${#issues[@]})); then echo "reason|${issues[0]}"; fi
   if ((${#minor[@]})); then echo "minor|${minor[0]}"; fi
+  echo "editors|$editors"
   echo "port|$PORT"
 }

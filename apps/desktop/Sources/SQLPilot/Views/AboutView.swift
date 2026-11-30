@@ -27,7 +27,7 @@ struct AboutView: View {
       Divider()
       VStack(spacing: 6) {
         Text("Credits").font(.headline)
-        Text("Installs Microsoft SQL Server 2022 Developer Edition, Docker Desktop, the .NET SDK and Visual Studio Code from their official sources. SQL Server, .NET and Visual Studio Code are trademarks of Microsoft. Docker is a trademark of Docker, Inc. This app is not affiliated with either company.")
+        Text("Installs Microsoft SQL Server 2022 Developer Edition, Docker Desktop, the .NET SDK and Visual Studio Code or Cursor from their official sources. SQL Server, .NET and Visual Studio Code are trademarks of Microsoft. Docker is a trademark of Docker, Inc. Cursor is a trademark of Anysphere, Inc. This app is not affiliated with any of these companies.")
           .font(.caption)
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)

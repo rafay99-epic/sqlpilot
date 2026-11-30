@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fast tests for scripts/setup.sh that need no Docker: sizing, the fresh-Mac
-# install plan, the VS Code settings merge, status on a fresh Mac, and logging.
+# install plan, the editor settings merge, status on a fresh Mac, and logging.
 # CI runs these on every PR; tests/stress.sh runs them first, then the Docker parts.
 set -uo pipefail
 
@@ -32,7 +32,8 @@ fresh_plan() {
     source "$SETUP"
     DOCKER_APP=/nonexistent NEW_DOCKER=0
     docker_up() { return 1; }
-    vscode_app() { return 1; }
+    # HAVE_EDITOR=cursor pretends Cursor is installed; by default no editor is.
+    editor_app() { [ "$1" = "${HAVE_EDITOR:-}" ] && echo "/Applications/$1.app"; }
     command() { if [ "$1" = -v ] && { [ "$2" = colima ] || [ "$2" = dotnet ]; }; then return 1; fi; builtin command "$@"; }
     download() { echo "download: $3"; : >"$2"; }
     hdiutil() { if [ "$1" = attach ]; then printf '/dev/disk9s1\tApple_HFS\t/Volumes/Docker\n'; fi; }
@@ -40,16 +41,21 @@ fresh_plan() {
     ditto() { :; }
     install_missing arm64
     echo "NEW_DOCKER=$NEW_DOCKER"
-  ) 2>&1
+  ) </dev/null 2>&1 # no Terminal, so no "which editor?" prompt
 }
 plan_out=$(fresh_plan)
 echo "$plan_out" | sed 's/^/    /'
-check "downloads Docker Desktop, .NET SDK and VS Code" eval '[ "$(echo "$plan_out" | grep -c "^download:")" = 3 ]'
+check "downloads Docker Desktop, .NET SDK and VS Code" eval '[ "$(echo "$plan_out" | grep -c "^download:")" = 3 ] && echo "$plan_out" | grep -q "^download: VS Code"'
 check "one password prompt for every root step" eval '[ "$(echo "$plan_out" | grep -c "^admin:")" = 1 ]'
 check "Docker installed with its license pre-accepted" eval 'echo "$plan_out" | grep -q "/Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user=$USER && installer -pkg"'
 check "fresh Docker gets VM sizing before first launch" eval 'echo "$plan_out" | grep -q "NEW_DOCKER=1"'
 
-echo "VS Code connection"
+cursor_plan=$(SQLSETUP_EDITOR=cursor fresh_plan)
+check "with no editor, installs the one picked (Cursor)" eval 'echo "$cursor_plan" | grep -q "^download: Cursor" && ! echo "$cursor_plan" | grep -q "^download: VS Code"'
+have_cursor=$(HAVE_EDITOR=cursor fresh_plan)
+check "an installed Cursor counts: no VS Code download" eval '! echo "$have_cursor" | grep -q "^download: VS Code"'
+
+echo "Editor connection"
 vs="$SANDBOX/vscode-settings.json"
 cat >"$vs" <<'JSONC'
 {
@@ -60,7 +66,7 @@ cat >"$vs" <<'JSONC'
   ],
 }
 JSONC
-vsc() { (source "$SETUP"; VSCODE_SETTINGS="$vs"; PORT=1433; NAME=sqlserver; PASSWORD=Test-pw1; add_vscode_connection); }
+vsc() { (source "$SETUP"; PORT=1433; NAME=sqlserver; PASSWORD=Test-pw1; add_editor_connection "$vs"); }
 r1=$(vsc); r2=$(vsc)
 names=$(osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$vs', 4, null).js)['mssql.connections'].map(c => c.profileName).join(',')")
 check "adds Local SQL Server to a JSONC settings file, keeps other settings" eval "[ '$r1' = updated ] && grep -q '\"editor.fontSize\": 14' '$vs' && [ '$names' = 'Work,Local SQL Server' ]"
@@ -75,6 +81,16 @@ today="$fresh_home/Library/Logs/SQLPilot/$(date +%F).log"
 check "each run lands in today's log with its error and exit code" eval "grep -q '\[setup start\] start' '$today' && grep -q 'ERROR: The database isn.t set up yet.' '$today' && grep -q '\[setup start\] exit 1' '$today'"
 check "status adds one state line to the log" grep -q '\[setup status\] notinstalled' "$today"
 rm -rf "$fresh_home"
+
+echo "Updates"
+upd="$SANDBOX/update"
+mkdir -p "$upd/dmg/SQLPilot.app/Contents" "$upd/apps/SQLPilot.app/Contents"
+info_plist() { printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>' "$1" >"$2/Contents/Info.plist"; }
+info_plist 0.99 "$upd/dmg/SQLPilot.app"
+info_plist 0.1 "$upd/apps/SQLPilot.app"
+hdiutil create -quiet -fs HFS+ -volname SQLPilot -srcfolder "$upd/dmg" "$upd/SQLPilot.dmg"
+SQLPILOT_RELAUNCH=0 /bin/bash "$ROOT/scripts/update.sh" 999999 "$upd/apps/SQLPilot.app" 0.99 "file://$upd/SQLPilot.dmg"
+check "an update not signed with SQLPilot's Developer ID is refused, old app kept" eval "grep -q '>0.1<' '$upd/apps/SQLPilot.app/Contents/Info.plist' && [ ! -e '$upd/apps/SQLPilot.app.new' ] && grep -q 'signed by SQLPilot' '$HOME/Library/Logs/SQLPilot/$(date +%F).log'"
 
 if ((fails)); then echo "$fails unit check(s) failed."; exit 1; fi
 echo "All unit checks passed."
