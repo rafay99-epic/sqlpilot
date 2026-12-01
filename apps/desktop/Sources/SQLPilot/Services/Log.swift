@@ -28,7 +28,7 @@ enum Log {
   }
 
   static func file(for date: Date) -> URL {
-    folder.appendingPathComponent("\(format(date, "yyyy-MM-dd")).log")
+    folder.appendingPathComponent("\(day.string(from: date)).log")
   }
 
   /// The last `count` lines of today's log, for problem reports.
@@ -56,7 +56,7 @@ enum Log {
   }
 
   private static func line(_ message: String, at date: Date) -> String {
-    "\(format(date, "HH:mm:ss")) [app] \(message)\n"
+    "\(time.string(from: date)) [app] \(message)\n"
   }
 
   private static func write(_ line: String, to url: URL) {
@@ -71,10 +71,13 @@ enum Log {
     }
   }
 
-  private static func format(_ date: Date, _ pattern: String) -> String {
+  private static let day = formatter("yyyy-MM-dd")
+  private static let time = formatter("HH:mm:ss")
+
+  private static func formatter(_ pattern: String) -> DateFormatter {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = pattern
-    return formatter.string(from: date)
+    return formatter
   }
 }

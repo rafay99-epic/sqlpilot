@@ -5,6 +5,7 @@ struct WelcomeView: View {
   @Environment(ServerModel.self) private var model
 
   var body: some View {
+    @Bindable var model = model
     VStack(spacing: 20) {
       Spacer(minLength: 24)
       AppIcon(size: 88)
@@ -18,10 +19,17 @@ struct WelcomeView: View {
       VStack(alignment: .leading, spacing: 14) {
         FeatureRow(symbol: "shippingbox", title: "Docker Desktop", detail: "Runs the database quietly in the background")
         FeatureRow(symbol: "cylinder.split.1x2", title: "SQL Server 2022", detail: "Developer Edition, sized for this Mac")
-        FeatureRow(symbol: "tablecells", title: "VS Code SQL Editor", detail: "Works like SSMS from class")
+        FeatureRow(symbol: "tablecells", title: "SQL Editor", detail: editorDetail)
         FeatureRow(symbol: "hammer", title: ".NET SDK and EF Core tools", detail: "For ASP.NET projects")
       }
       .padding(.vertical, 4)
+      if model.report.editors.isEmpty {
+        Picker("SQL editor", selection: $model.editor) {
+          ForEach(Editor.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+      }
       Spacer(minLength: 12)
       VStack(spacing: 8) {
         Button { Task { await model.setup() } } label: {
@@ -36,6 +44,12 @@ struct WelcomeView: View {
       }
     }
     .padding(32)
+  }
+
+  private var editorDetail: String {
+    let editors = model.report.editors
+    if editors.isEmpty { return "VS Code or Cursor, works like SSMS from class" }
+    return "Sets up your \(editors.map(\.name).joined(separator: " and ")), works like SSMS"
   }
 }
 

@@ -22,7 +22,8 @@ export function Footer() {
         </p>
         <p className="caption-5 max-w-xl text-neutral-500">
           SQL Server, Visual Studio Code and .NET are trademarks of Microsoft. Docker is a trademark of Docker,
-          Inc. SQLPilot is not affiliated with either. No accounts, no tracking.
+          Inc. Cursor is a trademark of Anysphere, Inc. SQLPilot is not affiliated with any of them. No accounts,
+          no tracking.
         </p>
       </div>
     </footer>

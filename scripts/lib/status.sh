@@ -4,10 +4,11 @@
 
 # Prints one "check|id|ok/bad/off/info|label|detail" line per part, then
 # "state|notinstalled/broken/off/starting/on", plus "reason|..." when broken,
-# "minor|..." for problems that don't stop the server, and "port|...".
+# "minor|..." for problems that don't stop the server, "editors|..." (the
+# installed ones: vscode, cursor, both or none) and "port|...".
 # Read-only: never installs or changes anything.
 status_report() {
-  local issues=() minor=() state docker_ok=0 container=unknown
+  local issues=() minor=() state docker_ok=0 container=unknown port=""
   emit_check() { printf 'check|%s|%s|%s|%s\n' "$@"; }
 
   if [ "$(uname -m)" = arm64 ]; then
@@ -47,24 +48,32 @@ status_report() {
     local limits
     limits=$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME" 2>/dev/null) || limits="0 0"
     emit_check limits info "Memory and CPU" "$(( ${limits% *} / 1048576 )) MB, $(( ${limits#* } / 1000000000 )) CPUs"
-    local port
-    port=$(docker port "$NAME" 1433/tcp 2>/dev/null | head -1) || true
-    [ -n "$port" ] && PORT=${port##*:}
+    port=$(container_port) || port=""
   fi
 
   if command -v dotnet >/dev/null; then emit_check dotnet ok ".NET SDK" "$(dotnet --version 2>/dev/null)"
   else emit_check dotnet bad ".NET SDK" "missing"; minor+=(".NET isn't installed."); fi
   if [ -n "$(ls -d "$HOME"/.dotnet/tools/dotnet-ef 2>/dev/null)" ]; then emit_check ef ok "dotnet-ef" "installed"
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
-  if vscode_app >/dev/null; then
-    emit_check vscode ok "VS Code" "installed"
-    if ls -d "$HOME"/.vscode/extensions/ms-mssql.mssql-* >/dev/null 2>&1; then emit_check mssql ok "SQL Server extension" "installed"
-    else emit_check mssql bad "SQL Server extension" "missing"; minor+=("The SQL editor isn't set up."); fi
-    if grep -qs "sqlserver-mac-$NAME" "$VSCODE_SETTINGS"; then emit_check connection ok "Saved connection" "Local SQL Server"
-    else emit_check connection bad "Saved connection" "missing"; minor+=("The SQL editor isn't connected."); fi
-  else
-    emit_check vscode bad "VS Code" "missing"; minor+=("The SQL editor isn't installed.")
-  fi
+  [ -n "$port" ] || port=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || port=""
+  PORT=${port:-$PORT}
+  PASSWORD=$(cat "$PW_FILE" 2>/dev/null || true)
+  local editors editor name
+  editors=$(installed_editors)
+  for editor in $editors; do
+    name=$(editor_name "$editor")
+    if ! ls -d "$(editor_extensions "$editor")"/ms-mssql.mssql-* >/dev/null 2>&1; then
+      emit_check "$editor" bad "$name" "SQL Server extension missing"; minor+=("The SQL editor in $name isn't set up.")
+      continue
+    fi
+    case $(editor_connection_state "$editor") in
+      current) emit_check "$editor" ok "$name" "connected" ;;
+      stale) emit_check "$editor" bad "$name" "connection out of date"; minor+=("$name's saved connection is out of date.") ;;
+      unreadable) emit_check "$editor" bad "$name" "settings.json has an error"; minor+=("$name's settings.json has an error. Open it in $name to fix it.") ;;
+      *) emit_check "$editor" bad "$name" "not connected"; minor+=("$name isn't connected to the database.") ;;
+    esac
+  done
+  if [ -z "$editors" ]; then emit_check editor bad "SQL editor" "missing"; minor+=("The SQL editor isn't installed."); fi
   if [ -x "$CONFIG_DIR/bin/sqlserver" ]; then emit_check helper ok "sqlserver command" "installed"
   else emit_check helper bad "sqlserver command" "missing"; minor+=("The sqlserver command is missing."); fi
 
@@ -78,5 +87,6 @@ status_report() {
   echo "state|$state"
   if ((${#issues[@]})); then echo "reason|${issues[0]}"; fi
   if ((${#minor[@]})); then echo "minor|${minor[0]}"; fi
+  echo "editors|$editors"
   echo "port|$PORT"
 }

@@ -3,7 +3,7 @@ import { CaretDown } from "@phosphor-icons/react";
 const faqs = [
   {
     q: "Do I need SSMS or Windows?",
-    a: "No. SSMS only runs on Windows. SQLPilot sets up VS Code's SQL Server extension, which has the same Object Explorer, query editor and results grid.",
+    a: "No. SSMS only runs on Windows. SQLPilot sets up the SQL Server extension in VS Code or Cursor, which has the same Object Explorer, query editor and results grid.",
   },
   {
     q: "Is it free?",

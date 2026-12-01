@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fast tests for scripts/setup.sh that need no Docker: sizing, the fresh-Mac
-# install plan, the VS Code settings merge, status on a fresh Mac, and logging.
+# install plan, the editor settings merge, status on a fresh Mac, and logging.
 # CI runs these on every PR; tests/stress.sh runs them first, then the Docker parts.
 set -uo pipefail
 
@@ -12,6 +12,9 @@ trap 'rm -rf "$SANDBOX"' EXIT
 export HOME="$SANDBOX/home"
 mkdir -p "$HOME"
 fails=0
+# Throwaway values made at run time, so the tests carry no password literals.
+PW="pw-$RANDOM$RANDOM"
+PW2="pw-$RANDOM$RANDOM"
 
 pass() { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fails=$((fails + 1)); }
@@ -32,40 +35,87 @@ fresh_plan() {
     source "$SETUP"
     DOCKER_APP=/nonexistent NEW_DOCKER=0
     docker_up() { return 1; }
-    vscode_app() { return 1; }
+    # HAVE_EDITOR=cursor pretends Cursor is installed; by default no editor is.
+    editor_app() { [ "$1" = "${HAVE_EDITOR:-}" ] && echo "/Applications/$1.app"; }
     command() { if [ "$1" = -v ] && { [ "$2" = colima ] || [ "$2" = dotnet ]; }; then return 1; fi; builtin command "$@"; }
     download() { echo "download: $3"; : >"$2"; }
     hdiutil() { if [ "$1" = attach ]; then printf '/dev/disk9s1\tApple_HFS\t/Volumes/Docker\n'; fi; }
     run_as_admin() { echo "admin: $1"; }
     ditto() { :; }
+    spctl() { [ -z "${SPCTL_FAIL:-}" ]; }
     install_missing arm64
     echo "NEW_DOCKER=$NEW_DOCKER"
-  ) 2>&1
+  ) </dev/null 2>&1 # no Terminal, so no "which editor?" prompt
 }
 plan_out=$(fresh_plan)
 echo "$plan_out" | sed 's/^/    /'
-check "downloads Docker Desktop, .NET SDK and VS Code" eval '[ "$(echo "$plan_out" | grep -c "^download:")" = 3 ]'
+check "downloads Docker Desktop, .NET SDK and VS Code" eval '[ "$(echo "$plan_out" | grep -c "^download:")" = 3 ] && echo "$plan_out" | grep -q "^download: VS Code"'
 check "one password prompt for every root step" eval '[ "$(echo "$plan_out" | grep -c "^admin:")" = 1 ]'
 check "Docker installed with its license pre-accepted" eval 'echo "$plan_out" | grep -q "/Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user=$USER && installer -pkg"'
 check "fresh Docker gets VM sizing before first launch" eval 'echo "$plan_out" | grep -q "NEW_DOCKER=1"'
 
-echo "VS Code connection"
+cursor_plan=$(SQLSETUP_EDITOR=cursor fresh_plan)
+check "with no editor, installs the one picked (Cursor)" eval 'echo "$cursor_plan" | grep -q "^download: Cursor" && ! echo "$cursor_plan" | grep -q "^download: VS Code"'
+unsigned=$(SQLSETUP_EDITOR=cursor SPCTL_FAIL=1 fresh_plan)
+check "a Cursor download that fails Gatekeeper is not installed" eval 'echo "$unsigned" | grep -q "didn.t pass macOS.s security check" && ! echo "$unsigned" | grep -q "Cursor installed"'
+have_cursor=$(HAVE_EDITOR=cursor fresh_plan)
+check "an installed Cursor counts: no VS Code download" eval '! echo "$have_cursor" | grep -q "^download: VS Code"'
+
+echo "Editor connection"
 vs="$SANDBOX/vscode-settings.json"
 cat >"$vs" <<'JSONC'
 {
   // my editor setup
   "editor.fontSize": 14,
+  "http.proxy": "http://example.com//not-a-comment", /* block, comment */
   "mssql.connections": [
-    { "profileName": "Work", "server": "db.example.com", "user": "me", },
+    { "profileName": "Work", "server": "db.example.com", "user": "me", }, // trailing
   ],
 }
 JSONC
-vsc() { (source "$SETUP"; VSCODE_SETTINGS="$vs"; PORT=1433; NAME=sqlserver; PASSWORD=Test-pw1; add_vscode_connection); }
+vsc() { (source "$SETUP"; PORT=1433; NAME=sqlserver; PASSWORD=$PW; add_editor_connection "$vs"); }
 r1=$(vsc); r2=$(vsc)
 names=$(osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$vs', 4, null).js)['mssql.connections'].map(c => c.profileName).join(',')")
-check "adds Local SQL Server to a JSONC settings file, keeps other settings" eval "[ '$r1' = updated ] && grep -q '\"editor.fontSize\": 14' '$vs' && [ '$names' = 'Work,Local SQL Server' ]"
+check "adds Local SQL Server to a JSONC settings file, keeps other settings" eval "[ '$r1' = updated ] && grep -q '\"editor.fontSize\": 14' '$vs' && grep -q 'example.com//not-a-comment' '$vs' && [ '$names' = 'Work,Local SQL Server' ]"
 check "second run leaves settings untouched" [ "$r2" = unchanged ]
 check "original settings backed up" grep -q 'my editor setup' "$vs.bak-sqlserver-setup"
+conn() { (source "$SETUP"; NAME=$1 PORT=$2 PASSWORD=$3; editor_settings() { echo "$vs"; }; editor_connection_state vscode); }
+check "health sees a saved connection as current, or stale after a port change" eval '[ "$(conn sqlserver 1433 "$PW")" = current ] && [ "$(conn sqlserver 14330 "$PW")" = stale ] && [ "$(conn other 1433 "$PW")" = missing ]'
+pw_back=$( (source "$SETUP"; NAME=pw PORT=1 PASSWORD=$'a"b\\c\tf\fz'; add_editor_connection "$SANDBOX/pw.json" >/dev/null)
+  osascript -l JavaScript -e "JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$SANDBOX/pw.json', 4, null).js)['mssql.connections'][0].password")
+check "any password survives into the profile exactly" [ "$pw_back" = $'a"b\\c\tf\fz' ]
+printf '{ "mssql.connections": { "not": "a list" } }' >"$SANDBOX/odd.json"
+odd=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=$PW; add_editor_connection "$SANDBOX/odd.json") )
+check "a hand-edited mssql.connections that isn't a list is replaced, not a crash" [ "$odd" = updated ]
+printf '{ "broken": ' >"$SANDBOX/bad.json"
+bad=$( (source "$SETUP"; NAME=sqlserver PORT=1433 PASSWORD=$PW; editor_settings() { echo "$SANDBOX/bad.json"; }; printf '{"x":"sqlserver-mac-sqlserver"' >"$SANDBOX/bad.json"; editor_connection_state vscode) )
+check "a settings.json that doesn't parse is reported as unreadable, not stale" [ "$bad" = unreadable ]
+sed -i '' "s/\"password\": \"$PW\"/\"password\": \"\"/" "$vs"
+check "a password the extension moved to the Keychain still counts as current" [ "$(conn sqlserver 1433 "$PW2")" = current ]
+
+both=$(
+  source "$SETUP"
+  PORT=14330 NAME=sqlserver PASSWORD=$PW
+  editor_app() { echo "/Applications/$1.app"; }
+  editor_cli() { echo /usr/bin/true; }
+  for e in vscode cursor; do setup_editor "$e" "$(editor_app "$e")"; done >/dev/null 2>&1
+  for e in vscode cursor; do
+    osascript -l JavaScript -e "JSON.stringify(JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError('$(editor_settings "$e")', 4, null).js)['mssql.connections'])"
+  done
+)
+check "VS Code and Cursor get the same connection to the one SQL Server" eval '[ "$(echo "$both" | sort -u | wc -l | tr -d " ")" = 1 ] && echo "$both" | head -1 | grep -q "localhost,14330"'
+upgrade_editors=$(
+  source "$SETUP"
+  editor_app() { echo "/Applications/$1.app"; }
+  editor_cli() { echo /usr/bin/true; }
+  PASSWORD="" PORT=1433
+  take_lock() { :; }
+  install_dotnet_ef() { :; }
+  upgrade_sql_server() { :; }
+  run_upgrade >/dev/null 2>&1
+  grep -o '"password": "[^"]*"' "$(editor_settings cursor)"
+)
+check "the upgrade pass leaves the saved connections alone" eval 'echo "$upgrade_editors" | grep -q "\"password\": \"$PW\""'
 
 echo "Status and logs"
 fresh_home=$(mktemp -d)
@@ -75,6 +125,61 @@ today="$fresh_home/Library/Logs/SQLPilot/$(date +%F).log"
 check "each run lands in today's log with its error and exit code" eval "grep -q '\[setup start\] start' '$today' && grep -q 'ERROR: The database isn.t set up yet.' '$today' && grep -q '\[setup start\] exit 1' '$today'"
 check "status adds one state line to the log" grep -q '\[setup status\] notinstalled' "$today"
 rm -rf "$fresh_home"
+
+echo "SQL Server upgrade (Docker stubbed)"
+# UP=0: the container on the new image becomes ready; UP=1: it never does.
+upgrade_run() {
+  : >"$SANDBOX/docker.log"
+  (
+    source "$SETUP"
+    NAME=sqlunit VOLUME=sqlunit-data PW_FILE="$SANDBOX/pw"
+    echo pw >"$PW_FILE"
+    docker_up() { return 0; }
+    sql_server_ready() { return "$UP"; }
+    docker() {
+      echo "docker $*" >>"$SANDBOX/docker.log"
+      if [ -n "${BROKEN:-}" ] && { [ "$1" = create ] || [ "$1" = logs ]; }; then return 1; fi
+      if [ "$*" = "container inspect sqlunit-previous" ]; then [ -n "${LEFTOVER:-}" ]; return; fi
+      if [ "$*" = "container inspect sqlunit" ]; then [ -z "${MISSING:-}" ]; return; fi
+      case "$1 ${2:-} ${4:-}" in
+        "container inspect {{.State.Status}}") echo running ;;
+        "container inspect {{.Image}}") echo sha256:old ;;
+        "container inspect {{.HostConfig.Memory}}") echo 4294967296 ;;
+        "container inspect {{.HostConfig.NanoCpus}}") echo 4000000000 ;;
+        "container inspect "*) echo 14330 ;;
+        "image inspect "*) echo sha256:new ;;
+      esac
+    }
+    upgrade_sql_server
+  ) </dev/null >/dev/null 2>&1
+}
+UP=0 upgrade_run
+check "a newer image gets a new container with the same port, limits and volume" eval 'grep -q "docker create --name sqlunit .*-p 127.0.0.1:14330:1433 -v sqlunit-data:/var/opt/mssql --memory 4294967296b --memory-swap 4294967296b --cpus 4 " "$SANDBOX/docker.log" && grep -q "docker rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+LEFTOVER=1 MISSING=1 UP=0 upgrade_run
+check "a swap cut off midway brings the previous container back first" eval 'grep -m1 -E "rename sqlunit-previous sqlunit|pull" "$SANDBOX/docker.log" | grep -q "rename sqlunit-previous sqlunit"'
+LEFTOVER=1 UP=0 upgrade_run
+check "a leftover next to a working container is removed, the working one kept" eval 'grep -m1 -E "rm -f sqlunit|pull" "$SANDBOX/docker.log" | grep -q "rm -f sqlunit-previous"'
+BROKEN=1 UP=1 upgrade_run
+check "a failed docker create still brings the previous container back" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit"'
+UP=1 upgrade_run
+check "a new container that never gets ready is replaced by the previous one" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit" && ! grep -q "rm -f sqlunit-previous" "$SANDBOX/docker.log"'
+
+echo "Updates"
+upd="$SANDBOX/update"
+mkdir -p "$upd/dmg/SQLPilot.app/Contents" "$upd/apps/SQLPilot.app/Contents"
+info_plist() { printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>' "$1" >"$2/Contents/Info.plist"; }
+info_plist 0.99 "$upd/dmg/SQLPilot.app"
+info_plist 0.1 "$upd/apps/SQLPilot.app"
+hdiutil create -quiet -fs HFS+ -volname SQLPilot -srcfolder "$upd/dmg" "$upd/SQLPilot.dmg"
+SQLPILOT_RELAUNCH=0 /bin/bash "$ROOT/scripts/update.sh" 999999 "$upd/apps/SQLPilot.app" 0.99 "file://$upd/SQLPilot.dmg"
+check "an update not signed with SQLPilot's Developer ID is refused, old app kept" eval "grep -q '>0.1<' '$upd/apps/SQLPilot.app/Contents/Info.plist' && [ ! -e '$upd/apps/SQLPilot.app.new' ] && grep -q 'signed by SQLPilot' '$HOME/Library/Logs/SQLPilot/$(date +%F).log'"
+
+eval "$(sed -n '/^at_least/p' "$ROOT/scripts/update.sh")"
+check "version checks compare part by part" eval '! at_least 1.0 1.0.1 && at_least 1.0.1 1.0 && at_least 0.10 0.9 && ! at_least 0.9 0.10 && at_least 0.45 0.45'
+mkdir -p "$upd/newer/SQLPilot.app/Contents"
+info_plist 1.0 "$upd/newer/SQLPilot.app"
+SQLPILOT_RELAUNCH=0 /bin/bash "$ROOT/scripts/update.sh" 999999 "$upd/newer/SQLPilot.app" 0.99 "file:///nonexistent.dmg"
+check "an app already newer than the release (Homebrew moved ahead) is left alone" eval "grep -q '>1.0<' '$upd/newer/SQLPilot.app/Contents/Info.plist' && grep -q 'updated to 1.0' '$HOME/Library/Logs/SQLPilot/$(date +%F).log'"
 
 if ((fails)); then echo "$fails unit check(s) failed."; exit 1; fi
 echo "All unit checks passed."

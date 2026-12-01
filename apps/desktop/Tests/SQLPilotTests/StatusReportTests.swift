@@ -10,6 +10,7 @@ final class StatusReportTests: XCTestCase {
       "state|broken",
       "reason|The database was removed.",
       "minor|The SQL editor isn't connected.",
+      "editors|vscode cursor someday",
       "port|14330",
     ])
     XCTAssertEqual(report.checks.count, 2)
@@ -18,6 +19,8 @@ final class StatusReportTests: XCTestCase {
     XCTAssertEqual(report.reason, "The database was removed.")
     XCTAssertEqual(report.minor, "The SQL editor isn't connected.")
     XCTAssertEqual(report.port, "14330")
+    XCTAssertEqual(report.editors, [.vscode, .cursor])
+    XCTAssertEqual(StatusReport(lines: ["editors|"]).editors, [])
   }
 
   func testUnknownStatusFallsBackToInfoAndTextKeepsPipes() {

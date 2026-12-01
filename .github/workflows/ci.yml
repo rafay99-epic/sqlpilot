@@ -22,11 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Syntax under macOS bash 3.2
-        run: for f in scripts/setup.sh scripts/lib/*.sh scripts/sqlserver tests/*.sh assets/*.sh apps/desktop/*.sh .github/scripts/*.sh; do /bin/bash -n "$f"; done
+        run: for f in scripts/setup.sh scripts/update.sh scripts/lib/*.sh scripts/sqlserver tests/*.sh assets/*.sh apps/desktop/*.sh .github/scripts/*.sh; do /bin/bash -n "$f"; done
       - name: ShellCheck
         run: |
           brew install shellcheck
-          shellcheck --severity=error scripts/setup.sh scripts/lib/*.sh scripts/sqlserver tests/*.sh .github/scripts/*.sh
+          shellcheck --severity=error scripts/setup.sh scripts/update.sh scripts/lib/*.sh scripts/sqlserver tests/*.sh .github/scripts/*.sh
       - name: Unit tests (no Docker on hosted runners)
         run: tests/unit.sh
 

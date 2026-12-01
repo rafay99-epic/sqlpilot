@@ -42,14 +42,23 @@ case "${1:-help}" in
       EXEC (@sql);"
     docker exec "$NAME" rm -f "/var/opt/mssql/backup/$bak"
     echo "Restored $bak as database [$db]." ;;
-  ui)       # Opens VS Code connected, on the SSMS-style Object Explorer.
-    port=$(docker port "$NAME" 1433/tcp | head -1 | awk -F: '{print $NF}')
-    open "vscode://ms-mssql.mssql/connect?server=localhost%2C$port&database=master&user=sa&authenticationType=SqlLogin" ;;
+  ui)       # ui [vscode|cursor]: opens the SQL editor connected, on the SSMS-style
+            # Object Explorer. Default: the one picked in SQLPilot, else VS Code if installed.
+    editor=${2:-$(defaults read com.syntaxlabtechnology.sqlpilot editor 2>/dev/null || true)}
+    if [ -z "$editor" ]; then
+      editor=cursor
+      for d in /Applications "$HOME/Applications"; do if [ -d "$d/Visual Studio Code.app" ]; then editor=vscode; fi; done
+    fi
+    case $editor in vscode | cursor) ;; *) die "usage: sqlserver ui [vscode|cursor]" ;; esac
+    port=$(docker container inspect -f '{{(index (index .HostConfig.PortBindings "1433/tcp") 0).HostPort}}' "$NAME" 2>/dev/null) || port=""
+    [ -n "$port" ] || die "The database isn't set up. Open SQLPilot to set it up."
+    open "$editor://ms-mssql.mssql/connect?server=localhost%2C$port&database=master&user=sa&authenticationType=SqlLogin" \
+      || die "Couldn't open $editor. Is it installed?" ;;
   *) cat <<'USAGE'
 sqlserver start | stop | status     control the server (stop frees its RAM)
 sqlserver info                      server, login and connection string
 sqlserver password                  copy the sa password
-sqlserver ui                        open VS Code connected, Object Explorer like SSMS
+sqlserver ui [vscode|cursor]        open the SQL editor connected, Object Explorer like SSMS
 sqlserver shell                     interactive sqlcmd prompt
 sqlserver run <file.sql> [db]       run a script, e.g. one your professor shares
 sqlserver restore <file.bak> [name] restore a backup (works with Windows .bak files)

@@ -9,8 +9,9 @@ struct StatusReport: Equatable {
   var state: State?
   /// Why the database can't run (only when broken).
   var reason: String?
-  /// A problem that doesn't stop the database, e.g. VS Code isn't connected.
+  /// A problem that doesn't stop the database, e.g. the editor isn't connected.
   var minor: String?
+  var editors: [Editor] = []
   var port = "1433"
 
   init() {}
@@ -25,6 +26,7 @@ struct StatusReport: Equatable {
       case "state": state = State(rawValue: parsed.text)
       case "reason": reason = parsed.text
       case "minor": minor = parsed.text
+      case "editors": editors = parsed.text.split(separator: " ").compactMap { Editor(rawValue: String($0)) }
       case "port": port = parsed.text
       default: break
       }

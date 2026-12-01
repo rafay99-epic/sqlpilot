@@ -3,6 +3,7 @@ import SwiftUI
 /// The menu under the cylinder icon in the menu bar.
 struct MenuBarMenu: View {
   @Environment(ServerModel.self) private var model
+  @Environment(Updater.self) private var updater
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
@@ -15,9 +16,13 @@ struct MenuBarMenu: View {
         .disabled(model.phase != .off)
     }
     Button("Open SQL Editor") { model.openEditor() }
-      .disabled(!model.isOn)
+      .disabled(!model.canOpenEditor)
     Button("Copy Connection String") { model.copyConnectionString() }
     Divider()
+    if let release = updater.available {
+      Button("Update to SQLPilot \(release.version)") { updater.install() }
+        .disabled(model.phase.isBusy)
+    }
     Button("Show Window") {
       openWindow(id: "main")
       NSApp.activate(ignoringOtherApps: true)

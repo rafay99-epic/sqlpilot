@@ -1,9 +1,10 @@
 /// What the app is showing. Most phases come from `setup.sh status`; the
-/// in-between ones (installing, starting, stopping) the app drives itself.
+/// in-between ones the app drives itself.
 enum ServerPhase: Equatable {
   case checking
   case notInstalled
   case installing(SetupProgress)
+  case upgrading(String)
   case off
   case starting
   case on
@@ -12,7 +13,7 @@ enum ServerPhase: Equatable {
 
   var isBusy: Bool {
     switch self {
-    case .checking, .installing, .starting, .stopping: true
+    case .checking, .installing, .upgrading, .starting, .stopping: true
     default: false
     }
   }

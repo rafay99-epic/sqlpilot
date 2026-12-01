@@ -98,6 +98,7 @@ Re-run with MSSQL_SA_PASSWORD='...' or remove it: docker rm -f $NAME && docker v
 # Creates the container, or starts it and re-applies the limits. Sets PORT.
 start_sql_server() {
   step "Starting SQL Server ($NAME)"
+  recover_swap
   local state
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || state=missing
   load_password "$state"
@@ -109,11 +110,7 @@ start_sql_server() {
     fi
     say "Downloading SQL Server (about 1.5 GB the first time)..."
     docker pull --platform linux/amd64 "$IMAGE" >/dev/null || die "SQL Server download failed. Check your internet connection."
-    # Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
-    docker run -d --name "$NAME" --platform linux/amd64 \
-      -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
-      -p "127.0.0.1:$PORT:1433" -v "$VOLUME:/var/opt/mssql" "${limits[@]}" \
-      --restart unless-stopped "$IMAGE" >/dev/null
+    create_container "$PORT" "${MEM}m" "$CPUS" && docker start "$NAME" >/dev/null || die "Could not create the SQL Server container."
     ok "Container created"
   elif [ "$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME")" != "$((MEM * 1048576)) $((CPUS * 1000000000))" ]; then
     # SQL Server reads its memory limit at startup, so a change needs a restart.
@@ -128,8 +125,21 @@ start_sql_server() {
   fi
 
   # The port of an existing container wins over MSSQL_PORT.
-  PORT=$(docker port "$NAME" 1433/tcp | head -1 | awk -F: '{print $NF}')
+  PORT=$(container_port)
   wait_until_ready
+}
+
+# Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
+create_container() { # <port> <memory, e.g. 4096m> <cpus>
+  docker create --name "$NAME" --platform linux/amd64 \
+    -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
+    -p "127.0.0.1:$1:1433" -v "$VOLUME:/var/opt/mssql" \
+    --memory "$2" --memory-swap "$2" --cpus "$3" \
+    --restart unless-stopped "$IMAGE" >/dev/null
+}
+
+container_port() {
+  docker container inspect -f '{{(index (index .HostConfig.PortBindings "1433/tcp") 0).HostPort}}' "$NAME" 2>/dev/null
 }
 
 wait_until_ready() {
@@ -150,17 +160,20 @@ wait_until_ready() {
   die "SQL Server did not become ready. Check: docker logs $NAME"
 }
 
-# The sqlserver helper, dotnet-ef and VS Code.
+# The sqlserver helper, dotnet-ef and every installed editor.
 setup_tools() {
   step "Tools"
   install_helper
   install_dotnet_ef
-  local app
-  if [ -z "${SQLSETUP_SKIP_APPS:-}" ] && app=$(vscode_app); then setup_vscode "$app"; fi
+  [ -z "${SQLSETUP_SKIP_APPS:-}" ] || return 0
+  local editor app
+  for editor in $(installed_editors); do
+    app=$(editor_app "$editor") && setup_editor "$editor" "$app"
+  done
 }
 
 # Writes ~/.sqlserver-mac/connection.txt; in Terminal also prints a summary
-# and opens VS Code. The app shows its own screen instead.
+# and opens the SQL editor. The app shows its own screen instead.
 finish() {
   local conn="Server=localhost,$PORT;Database=YourDb;User Id=sa;Password=$PASSWORD;TrustServerCertificate=True;"
   cat >"$CONFIG_DIR/connection.txt" <<EOF
@@ -173,8 +186,8 @@ $conn
 
 Limits: ${MEM} MB RAM, $CPUS CPUs (re-run setup with MSSQL_MEMORY_MB / MSSQL_CPUS to change)
 
-VS Code (SSMS-style Object Explorer): run "sqlserver ui", or click the SQL
-Server icon in VS Code's sidebar > "Local SQL Server".
+SQL editor (SSMS-style Object Explorer): run "sqlserver ui", or click the SQL
+Server icon in the VS Code or Cursor sidebar > "Local SQL Server".
 
 Helper (new Terminal windows): sqlserver help
 EOF
@@ -190,7 +203,7 @@ EOF
     Password:  $PASSWORD   (copied to clipboard)
     Limits:    ${MEM} MB RAM, $CPUS CPUs
 
-    VS Code is opening, connected, on the Object Explorer (like SSMS):
+    Your SQL editor is opening, connected, on the Object Explorer (like SSMS):
       Databases, Security, Server Objects in the tree on the left
       Right-click the server > New Query, type SQL, click Run
       Later, reopen it with: sqlserver ui
@@ -206,8 +219,8 @@ EOF
 
     Saved to ~/.sqlserver-mac/connection.txt. Not using it? sqlserver stop
 EOF
-  local app
-  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && app=$(vscode_app); then open_sql_editor "$app"; fi
+  local editor
+  if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$editor://ms-mssql.mssql/connect?server=localhost%2C$PORT&database=master&user=sa&authenticationType=SqlLogin" || true; fi
   # A clean exit lets Terminal close this window (its default for most profiles).
   if [ -t 0 ]; then read -r -t 60 -p $'\nThis window closes in 60 seconds. Press Return to close it now. ' _ || true; fi
 }

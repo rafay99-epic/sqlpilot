@@ -18,6 +18,22 @@ final class ServerModel {
   var isOn: Bool { phase == .on }
   var canToggle: Bool { phase == .on || phase == .off }
 
+  /// Shared with the `sqlserver ui` helper through defaults.
+  private var preferredEditor = Editor(rawValue: UserDefaults.standard.string(forKey: "editor") ?? "") {
+    didSet { UserDefaults.standard.set(preferredEditor?.rawValue, forKey: "editor") }
+  }
+
+  var editor: Editor {
+    get {
+      let installed = report.editors
+      if let pick = preferredEditor, installed.isEmpty || installed.contains(pick) { return pick }
+      return installed.first ?? .vscode
+    }
+    set { preferredEditor = newValue }
+  }
+
+  var canOpenEditor: Bool { isOn && !report.editors.isEmpty }
+
   // MARK: Checking
 
   /// For automatic triggers (window opens, app comes to the front): skips
@@ -73,7 +89,7 @@ final class ServerModel {
     var progress = SetupProgress()
     phase = .installing(progress)
     var failure: String?
-    let status = await run(.setup) { raw in
+    let status = await run(.setup, environment: ["SQLSETUP_EDITOR": editor.rawValue]) { raw in
       guard let line = ScriptLine(raw) else { return }
       switch line.kind {
       case "progress": progress = SetupProgress(step: Int(line.fields[0]) ?? progress.step)
@@ -85,13 +101,40 @@ final class ServerModel {
     }
     if status == 0 {
       Log.info("Setup finished")
+      UserDefaults.standard.set(AppVersion.short, forKey: Self.toolsVersionKey)
       await refresh()
-      if phase == .on { SQLEditor.open(port: report.port) }
+      if phase == .on { openEditor() }
     } else {
       Log.error("Setup failed: \(failure ?? "exit \(status)")")
       phase = .broken(failure ?? "Setup stopped before it finished.")
       await refresh(keepPhase: true)
     }
+  }
+
+  private static let toolsVersionKey = "toolsUpdatedFor"
+
+  /// Runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
+  func upgradeIfUpdated() async {
+    #if !DEBUG
+    let defaults = UserDefaults.standard
+    guard defaults.string(forKey: Self.toolsVersionKey) != AppVersion.short else { return }
+    switch phase {
+    case .notInstalled:
+      break
+    case .on, .off:
+      Log.info("Updating tools for SQLPilot \(AppVersion.short)")
+      phase = .upgrading("")
+      let status = await run(.upgrade) { raw in
+        guard let line = ScriptLine(raw), ["progress", "detail"].contains(line.kind) else { return }
+        self.phase = .upgrading(line.kind == "detail" ? line.text : line.fields.last ?? "")
+      }
+      await refresh()
+      guard status == 0 else { return }
+    default:
+      return
+    }
+    defaults.set(AppVersion.short, forKey: Self.toolsVersionKey)
+    #endif
   }
 
   func start() async {
@@ -124,7 +167,8 @@ final class ServerModel {
   }
 
   func openEditor() {
-    SQLEditor.open(port: report.port)
+    guard !report.editors.isEmpty else { return }
+    editor.open(port: report.port)
   }
 
   func copyConnectionString() {
@@ -141,8 +185,8 @@ final class ServerModel {
 
   // MARK: Script
 
-  private func run(_ command: SetupScript.Command, onLine: (String) -> Void) async -> Int32 {
-    let status = await script.run(command, onLine: onLine)
+  private func run(_ command: SetupScript.Command, environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
+    let status = await script.run(command, environment: environment, onLine: onLine)
     if status != 0 { Log.error("setup.sh \(command.rawValue) exited with \(status)") }
     return status
   }

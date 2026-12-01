@@ -9,7 +9,7 @@ const steps = [
   },
   {
     title: "Flip the switch",
-    body: "Turn the database on and open the SQL editor: VS Code, already connected, laid out like SSMS from class.",
+    body: "Turn the database on and open the SQL editor: VS Code or Cursor, already connected, laid out like SSMS from class.",
   },
 ];
 
