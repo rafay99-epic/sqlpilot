@@ -1,14 +1,21 @@
 import Foundation
 
-/// Which SQLPilot this is, stamped into Info.plist (`SQLPilotChannel`) by
-/// project.yml. Release builds are Stable: what CI publishes and students run.
-/// Debug builds (dev.sh, Xcode) are Dev: a separate app with its own bundle id,
-/// icon, SQL Server container, password, logs and editor profile. Dev never
-/// updates itself and is never published.
+/// Which SQLPilot this is. Release builds are Stable: what CI publishes and
+/// students run. Debug builds (dev.sh, Xcode) are Dev: a separate app with its
+/// own bundle id, icon, SQL Server container, password, logs and editor
+/// profile. Dev never updates itself and is never published.
+///
+/// Set at compile time, so a Debug build is Dev even with a stale Info.plist.
+/// project.yml also stamps `SQLPilotChannel` into Info.plist, which
+/// make-dmg.sh checks before packaging.
 enum Channel: String {
   case stable, dev
 
-  static let current = Channel(rawValue: Bundle.main.infoDictionary?["SQLPilotChannel"] as? String ?? "") ?? .stable
+  #if DEBUG
+  static let current = Channel.dev
+  #else
+  static let current = Channel.stable
+  #endif
 
   /// Matches CFBundleName (project.yml) and APP_NAME in setup.sh, which names the log folder.
   var appName: String { self == .dev ? "SQLPilot Dev" : "SQLPilot" }

@@ -27,7 +27,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: © 2026 Syntax Lab Technology
-    # Two channels, by build configuration (see Channel.swift):
+    # Two channels, by build configuration (Channel.swift reads DEBUG):
     #   Release  Stable, "SQLPilot", what make-dmg.sh and CI ship
     #   Debug    Dev, "SQLPilot Dev", for dev.sh and Xcode; installs next to
     #            Stable with its own bundle id and never updates
