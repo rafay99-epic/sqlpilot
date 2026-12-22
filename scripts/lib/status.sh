@@ -74,8 +74,8 @@ status_report() {
     esac
   done
   if [ -z "$editors" ]; then emit_check editor bad "SQL editor" "missing"; minor+=("The SQL editor isn't installed."); fi
-  if [ -x "$CONFIG_DIR/bin/sqlserver" ]; then emit_check helper ok "sqlserver command" "installed"
-  else emit_check helper bad "sqlserver command" "missing"; minor+=("The sqlserver command is missing."); fi
+  if [ -x "$CONFIG_DIR/bin/$HELPER" ]; then emit_check helper ok "$HELPER command" "installed"
+  else emit_check helper bad "$HELPER command" "missing"; minor+=("The $HELPER command is missing."); fi
 
   if [ ! -f "$PW_FILE" ] && { [ "$container" = missing ] || [ "$container" = unknown ]; }; then state=notinstalled
   elif ((${#issues[@]})); then state=broken

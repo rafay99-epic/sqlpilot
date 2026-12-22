@@ -1,10 +1,11 @@
 #!/bin/bash
 # sqlserver: everyday commands for the local SQL Server container.
-# setup.sh installs this to ~/.sqlserver-mac/bin, replacing __NAME__ with the
-# container name.
+# setup.sh installs this to ~/.sqlserver-mac/bin (sqlserver-dev in
+# ~/.sqlserver-mac-dev/bin for the Dev channel), filling in the container name,
+# the channel suffix and the app's defaults domain.
 set -euo pipefail
 NAME=__NAME__
-DIR="$HOME/.sqlserver-mac"
+DIR="$HOME/.sqlserver-mac__SUFFIX__"
 export PATH="/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
 die() { echo "sqlserver: $*" >&2; exit 1; }
 pw() { cat "$DIR/sa_password"; }
@@ -44,7 +45,7 @@ case "${1:-help}" in
     echo "Restored $bak as database [$db]." ;;
   ui)       # ui [vscode|cursor]: opens the SQL editor connected, on the SSMS-style
             # Object Explorer. Default: the one picked in SQLPilot, else VS Code if installed.
-    editor=${2:-$(defaults read com.syntaxlabtechnology.sqlpilot editor 2>/dev/null || true)}
+    editor=${2:-$(defaults read __DEFAULTS__ editor 2>/dev/null || true)}
     if [ -z "$editor" ]; then
       editor=cursor
       for d in /Applications "$HOME/Applications"; do if [ -d "$d/Visual Studio Code.app" ]; then editor=vscode; fi; done

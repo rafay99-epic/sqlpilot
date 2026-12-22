@@ -5,7 +5,7 @@ import Foundation
 enum ProblemReport {
   static func make(version: String, phase: ServerPhase, checks: [HealthCheck], log: [String], secret: String) -> String {
     var lines = [
-      "SQLPilot \(version)",
+      "\(Channel.current.appName) \(version)",
       "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
       "State: \(phase)",
       "",

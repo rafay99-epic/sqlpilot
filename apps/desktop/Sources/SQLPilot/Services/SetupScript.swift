@@ -19,7 +19,7 @@ struct ScriptLine: Equatable {
 
 /// Runs the bundled scripts/setup.sh (copied to Resources/scripts with its
 /// lib/) in app mode (SQLSETUP_UI=1), which prints `kind|...` lines instead
-/// of Terminal output.
+/// of Terminal output, on this build's channel (its own server for Dev).
 struct SetupScript: Sendable {
   enum Command: String {
     case status, start, stop, setup, upgrade
@@ -37,7 +37,7 @@ struct SetupScript: Sendable {
     process.arguments = [url.path, command.rawValue]
     process.environment = ProcessInfo.processInfo.environment
       .merging(environment) { $1 }
-      .merging(["SQLSETUP_UI": "1"]) { $1 }
+      .merging(["SQLSETUP_UI": "1", "SQLPILOT_CHANNEL": Channel.current.rawValue]) { $1 }
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = pipe

@@ -1,14 +1,15 @@
 import Foundation
 import os
 
-/// One log file per day at ~/Library/Logs/SQLPilot/YYYY-MM-DD.log, shared with
+/// One log file per day at ~/Library/Logs/SQLPilot/YYYY-MM-DD.log ("SQLPilot Dev"
+/// for the Dev channel), shared with
 /// setup.sh (which writes its own `[setup …]` lines there). Lines also go to the
 /// unified log, so they show in Console.app under the app's subsystem.
 enum Log {
   static let folder = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Library/Logs/SQLPilot", isDirectory: true)
+    .appendingPathComponent("Library/Logs/\(Channel.current.appName)", isDirectory: true)
   private static let keepDays = 14
-  private static let system = Logger(subsystem: "com.syntaxlabtechnology.sqlpilot", category: "app")
+  private static let system = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.syntaxlabtechnology.sqlpilot", category: "app")
   private static let queue = DispatchQueue(label: "com.syntaxlabtechnology.sqlpilot.log")
 
   static func info(_ message: String) {

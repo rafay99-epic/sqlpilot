@@ -126,6 +126,19 @@ check "each run lands in today's log with its error and exit code" eval "grep -q
 check "status adds one state line to the log" grep -q '\[setup status\] notinstalled' "$today"
 rm -rf "$fresh_home"
 
+echo "Dev channel"
+dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
+check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \
+  [ "$dev" = "sqlserver-dev 14333 $HOME/.sqlserver-mac-dev|$HOME/Library/Logs/SQLPilot Dev|sqlserver-dev|Local SQL Server (Dev)|com.syntaxlabtechnology.sqlpilot.dev" ]
+stable=$( (unset SQLPILOT_CHANNEL; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
+check "Stable keeps the released names" \
+  [ "$stable" = "sqlserver 1433 $HOME/.sqlserver-mac|sqlserver|Local SQL Server|com.syntaxlabtechnology.sqlpilot" ]
+dev_settings="$SANDBOX/dev-settings.json"
+printf '{"mssql.connections":[{"id":"sqlserver-mac-sqlserver","profileName":"Local SQL Server","server":"localhost,1433"}]}' >"$dev_settings"
+(export SQLPILOT_CHANNEL=dev; source "$SETUP"; PASSWORD=$PW; add_editor_connection "$dev_settings" >/dev/null)
+check "a Dev setup adds its own editor profile and keeps Stable's" \
+  eval "[ \"\$(osascript -l JavaScript -e 'function run(a){return JSON.parse(\$.NSString.stringWithContentsOfFileEncodingError(a[0],4,null).js)[\"mssql.connections\"].map(c=>c.profileName+\"@\"+c.server).join(\",\")}' '$dev_settings')\" = 'Local SQL Server@localhost,1433,Local SQL Server (Dev)@localhost,14333' ]"
+
 echo "SQL Server upgrade (Docker stubbed)"
 # UP=0: the container on the new image becomes ready; UP=1: it never does.
 upgrade_run() {

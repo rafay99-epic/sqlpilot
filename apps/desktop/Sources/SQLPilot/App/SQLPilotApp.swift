@@ -13,12 +13,12 @@ struct SQLPilotApp: App {
     guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
     CrashReporter.install()
     Log.pruneOld()
-    Log.info("SQLPilot \(AppVersion.display) launched on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+    Log.info("\(Channel.current.appName) \(AppVersion.display) launched on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
   }
 
   var body: some Scene {
     // Window, not WindowGroup: one main window, no ⌘N duplicates.
-    Window("SQLPilot", id: "main") {
+    Window(Channel.current.appName, id: "main") {
       ContentView()
         .environment(model)
         .environment(updater)
@@ -36,7 +36,7 @@ struct SQLPilotApp: App {
     .windowResizability(.contentSize)
     .commands { AppCommands(model: model, updater: updater) }
 
-    Window("About SQLPilot", id: "about") {
+    Window("About \(Channel.current.appName)", id: "about") {
       AboutView()
     }
     .windowStyle(.hiddenTitleBar)
@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
-    Log.info("SQLPilot quit")
+    Log.info("\(Channel.current.appName) quit")
     CrashReporter.markCleanExit()
   }
 
