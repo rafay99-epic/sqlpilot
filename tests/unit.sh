@@ -133,6 +133,10 @@ check "Dev gets its own container, port, config, logs, helper, editor profile an
 stable=$( (unset SQLPILOT_CHANNEL; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Stable keeps the released names" \
   [ "$stable" = "sqlserver 1433 $HOME/.sqlserver-mac|sqlserver|Local SQL Server|com.syntaxlabtechnology.sqlpilot" ]
+(export SQLPILOT_CHANNEL=dev; source "$SETUP"; add_to_path() { :; }; install_helper >/dev/null)
+dev_helper="$HOME/.sqlserver-mac-dev/bin/sqlserver-dev"
+check "the Dev helper drives sqlserver-dev with Dev's password and editor pick, and names itself" \
+  eval "grep -q '^NAME=sqlserver-dev$' '$dev_helper' && grep -q 'mac-dev\"$' '$dev_helper' && grep -q 'defaults read com.syntaxlabtechnology.sqlpilot.dev editor' '$dev_helper' && '$dev_helper' help | grep -q '^sqlserver-dev start'"
 dev_settings="$SANDBOX/dev-settings.json"
 printf '{"mssql.connections":[{"id":"sqlserver-mac-sqlserver","profileName":"Local SQL Server","server":"localhost,1433"}]}' >"$dev_settings"
 (export SQLPILOT_CHANNEL=dev; source "$SETUP"; PASSWORD=$PW; add_editor_connection "$dev_settings" >/dev/null)

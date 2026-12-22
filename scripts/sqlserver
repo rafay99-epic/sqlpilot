@@ -5,9 +5,10 @@
 # the channel suffix and the app's defaults domain.
 set -euo pipefail
 NAME=__NAME__
+ME=sqlserver__SUFFIX__
 DIR="$HOME/.sqlserver-mac__SUFFIX__"
 export PATH="/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
-die() { echo "sqlserver: $*" >&2; exit 1; }
+die() { echo "$ME: $*" >&2; exit 1; }
 pw() { cat "$DIR/sa_password"; }
 sqlcmd() { docker exec -i -e SQLCMDPASSWORD="$(pw)" "$NAME" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa "$@"; }
 quote() { local q="'"; printf "%s" "${1//$q/$q$q}"; } # escape for a T-SQL N'...' literal (bash 3.2 safe)
@@ -20,10 +21,10 @@ case "${1:-help}" in
   password) pw | pbcopy; echo "Password copied to the clipboard." ;;
   shell)    docker exec -it -e SQLCMDPASSWORD="$(pw)" "$NAME" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa ;;
   run)      # run <file.sql> [database]
-    [ -f "${2:-}" ] || die "usage: sqlserver run <file.sql> [database]"
+    [ -f "${2:-}" ] || die "usage: $ME run <file.sql> [database]"
     sqlcmd -b -d "${3:-master}" <"$2" ;;
   restore)  # restore <file.bak> [database name]
-    [ -f "${2:-}" ] || die "usage: sqlserver restore <file.bak> [database name]"
+    [ -f "${2:-}" ] || die "usage: $ME restore <file.bak> [database name]"
     bak=$(basename "$2"); db=${3:-${bak%.*}}
     docker exec "$NAME" mkdir -p /var/opt/mssql/backup
     # Streamed in (not docker cp) so the file belongs to SQL Server's own user.
@@ -50,19 +51,19 @@ case "${1:-help}" in
       editor=cursor
       for d in /Applications "$HOME/Applications"; do if [ -d "$d/Visual Studio Code.app" ]; then editor=vscode; fi; done
     fi
-    case $editor in vscode | cursor) ;; *) die "usage: sqlserver ui [vscode|cursor]" ;; esac
+    case $editor in vscode | cursor) ;; *) die "usage: $ME ui [vscode|cursor]" ;; esac
     port=$(docker container inspect -f '{{(index (index .HostConfig.PortBindings "1433/tcp") 0).HostPort}}' "$NAME" 2>/dev/null) || port=""
     [ -n "$port" ] || die "The database isn't set up. Open SQLPilot to set it up."
     open "$editor://ms-mssql.mssql/connect?server=localhost%2C$port&database=master&user=sa&authenticationType=SqlLogin" \
       || die "Couldn't open $editor. Is it installed?" ;;
-  *) cat <<'USAGE'
-sqlserver start | stop | status     control the server (stop frees its RAM)
-sqlserver info                      server, login and connection string
-sqlserver password                  copy the sa password
-sqlserver ui [vscode|cursor]        open the SQL editor connected, Object Explorer like SSMS
-sqlserver shell                     interactive sqlcmd prompt
-sqlserver run <file.sql> [db]       run a script, e.g. one your professor shares
-sqlserver restore <file.bak> [name] restore a backup (works with Windows .bak files)
+  *) cat <<USAGE
+$ME start | stop | status     control the server (stop frees its RAM)
+$ME info                      server, login and connection string
+$ME password                  copy the sa password
+$ME ui [vscode|cursor]        open the SQL editor connected, Object Explorer like SSMS
+$ME shell                     interactive sqlcmd prompt
+$ME run <file.sql> [db]       run a script, e.g. one your professor shares
+$ME restore <file.bak> [name] restore a backup (works with Windows .bak files)
 USAGE
   ;;
 esac

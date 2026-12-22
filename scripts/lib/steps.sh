@@ -217,7 +217,7 @@ EOF
       dotnet user-secrets set "ConnectionStrings:DefaultConnection" "$conn"
       dotnet ef database update
 
-    Saved to ~/.sqlserver-mac/connection.txt. Not using it? sqlserver stop
+    Saved to $CONFIG_DIR/connection.txt. Not using it? $HELPER stop
 EOF
   local editor
   if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$editor://ms-mssql.mssql/connect?server=localhost%2C$PORT&database=master&user=sa&authenticationType=SqlLogin" || true; fi
