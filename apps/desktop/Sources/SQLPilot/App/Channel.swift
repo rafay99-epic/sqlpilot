@@ -20,6 +20,9 @@ enum Channel: String {
   /// Matches CFBundleName (project.yml) and APP_NAME in setup.sh, which names the log folder.
   var appName: String { self == .dev ? "SQLPilot Dev" : "SQLPilot" }
 
+  /// The port a new server gets, as in setup.sh. Shown until status reports the real one.
+  var port: String { self == .dev ? "14333" : "1433" }
+
   /// Added to what lives outside the app (~/.sqlserver-mac, the container), as setup.sh does.
   var suffix: String { self == .dev ? "-dev" : "" }
 }

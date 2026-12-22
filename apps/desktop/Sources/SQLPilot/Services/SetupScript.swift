@@ -35,7 +35,10 @@ struct SetupScript: Sendable {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/bash")
     process.arguments = [url.path, command.rawValue]
+    // The channel alone picks the server: drop Terminal overrides that could
+    // point Dev at Stable's container or port.
     process.environment = ProcessInfo.processInfo.environment
+      .filter { !["MSSQL_CONTAINER", "MSSQL_PORT"].contains($0.key) }
       .merging(environment) { $1 }
       .merging(["SQLSETUP_UI": "1", "SQLPILOT_CHANNEL": Channel.current.rawValue]) { $1 }
     let pipe = Pipe()
