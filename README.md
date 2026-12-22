@@ -43,7 +43,7 @@ SQLPilot comes in two builds that install side by side and never share anything:
 | | Stable | Dev |
 |---|---|---|
 | Who | students, and you day to day | you, testing a branch |
-| Built by | CI on every merge to `main` (`make-dmg.sh`, Release) | `apps/desktop/dev.sh` or Xcode (Debug) |
+| Built by | CI on every release to `main` (`make-dmg.sh`, Release) | `apps/desktop/dev.sh` or Xcode (Debug) |
 | App | SQLPilot, `com.syntaxlabtechnology.sqlpilot` | SQLPilot Dev, `com.syntaxlabtechnology.sqlpilot.dev`, red icon |
 | SQL Server | container `sqlserver`, port 1433 | container `sqlserver-dev`, port 14333 |
 | Password, config | `~/.sqlserver-mac` | `~/.sqlserver-mac-dev` |
@@ -54,7 +54,7 @@ SQLPilot comes in two builds that install side by side and never share anything:
 
 So Install, Repair, Stop and the rest can be tested in Dev without touching your real server or its databases. Docker Desktop, .NET and the editors are shared, since there is one of each per Mac. Running both servers at once needs room for both in the Docker VM.
 
-The channel is set per build configuration in `project.yml` and read by `Channel.swift`, which passes it to `setup.sh` as `SQLPILOT_CHANNEL`. `make-dmg.sh` refuses to package anything but Stable.
+The channel follows the build configuration: `project.yml` sets the name and bundle id per configuration, `Channel.swift` picks Dev for Debug builds and passes it to `setup.sh` as `SQLPILOT_CHANNEL`. `make-dmg.sh` refuses to package anything but Stable.
 
 ## Versions
 
@@ -145,7 +145,9 @@ Needs Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Releases
 
-`main` is protected: changes land through pull requests once the **Scripts** and **App** checks pass. Each merge to `main` runs [CI](.github/workflows/ci.yml), which tests, builds, signs, notarizes, publishes release `v0.<commits>` with `SQLPilot.dmg`, and bumps the cask in [rafay99-epic/homebrew-apps](https://github.com/rafay99-epic/homebrew-apps).
+Work lands on `dev` (the default branch) through squash-merged pull requests. `main` is what students get: it only moves when `.github/scripts/promote.sh` opens a release PR and it's squash-merged, one commit per release. Both branches keep a linear history and need the **Scripts** and **App** checks; the full flow is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Each merge to `main` runs [CI](.github/workflows/ci.yml), which tests, builds, signs, notarizes, publishes release `v0.<commits>` with `SQLPilot.dmg` (notes: the changes listed in the release PR), and bumps the cask in [rafay99-epic/homebrew-apps](https://github.com/rafay99-epic/homebrew-apps).
 
 Repo secrets the release job needs. There are no ad-hoc builds: if a signing secret is missing the release fails before anything is published.
 
