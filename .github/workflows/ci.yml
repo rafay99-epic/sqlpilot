@@ -17,21 +17,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # main only takes release PRs from .github/scripts/promote.sh; everything
-  # else lands on dev first (see CONTRIBUTING.md). Required on main.
+  # main only takes release PRs from .github/scripts/promote.sh: a promote/*
+  # branch whose files are exactly dev's. Everything else lands on dev first
+  # (see CONTRIBUTING.md). Required on main.
   source:
     name: Source branch
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
-      - name: Only promote/* branches merge into main
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Only a release of dev merges into main
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
           case "$HEAD_REF" in
-            promote/*) echo "Release PR from $HEAD_REF" ;;
+            promote/*) ;;
             *) echo "::error::PRs into main come from .github/scripts/promote.sh. Open this one against dev."; exit 1 ;;
           esac
+          git fetch --quiet --depth=1 origin dev
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "::error::This PR's files differ from dev's. Close it and run .github/scripts/promote.sh again."
+            exit 1
+          fi
+          echo "Release of dev from $HEAD_REF"
 
   scripts:
     name: Scripts
@@ -96,9 +106,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git log -1 --format=%b >"$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" dist/SQLPilot.dmg \
-            --title "SQLPilot $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          notes=$(git log -1 --format=%b)
+          # An emptied squash message shouldn't block a release; fall back to GitHub's notes.
+          if [ -n "${notes//[[:space:]]/}" ]; then set -- --notes "$notes"; else set -- --generate-notes; fi
+          gh release create "v$VERSION" dist/SQLPilot.dmg --title "SQLPilot $VERSION" "$@"
       # Needs TAP_TOKEN: a fine-grained PAT with Contents: Read & Write on
       # rafay99-epic/homebrew-apps. Skips with a warning if it's missing.
       - name: Bump Homebrew cask

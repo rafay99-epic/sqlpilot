@@ -39,7 +39,7 @@ When `dev` is ready to ship:
 
 It opens `release: SQLPilot 0.N` from a `promote/0.N` branch: one commit on top of `main` whose files are exactly `dev`'s, listing every change since the last release. Squash and merge it once CI is green. CI then builds, signs, notarizes and publishes `v0.N` with those notes, and bumps the Homebrew cask. Installed copies update themselves within 6 hours.
 
-CI fails any PR into `main` that doesn't come from a `promote/*` branch, so nothing reaches students without going through `dev` first. A fix students need urgently goes the same way: PR into `dev`, then promote.
+CI's **Source branch** check fails any PR into `main` that isn't a `promote/*` branch with exactly `dev`'s files, so nothing reaches students without going through `dev` first. If `dev` moves while a release PR is open, the check fails on the next run: close the PR and run `promote.sh` again. Keep the PR description when you squash; it becomes the release notes. A fix students need urgently goes the same way: PR into `dev`, then promote.
 
 Why not merge `dev` into `main` directly? Squash merging gives `main` a commit that `dev` doesn't have, so the two branches stop sharing history and every later `dev` → `main` PR would conflict. Building the release commit on top of `main` avoids that and keeps both histories linear.
 

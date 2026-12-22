@@ -38,6 +38,8 @@ released=$(git log --format='%H %T' "$dev" | awk -v t="$(git rev-parse "$main^{t
 changes=$(git log --format='- %s' "$released..$dev")
 
 commit=$(git commit-tree "$dev^{tree}" -p "$main" -m "$title" -m "$changes")
-git push --quiet origin "$commit:refs/heads/$branch"
+# No release PR is open (checked above), so a promote/0.N left by an earlier
+# run that died before opening its PR is safe to replace.
+git push --quiet --force origin "$commit:refs/heads/$branch"
 gh pr create --base main --head "$branch" --title "$title" --body "$changes"
 echo "Squash and merge that PR once CI is green to publish SQLPilot $version."
