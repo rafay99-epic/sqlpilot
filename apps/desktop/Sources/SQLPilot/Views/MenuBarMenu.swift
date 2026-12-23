@@ -15,9 +15,12 @@ struct MenuBarMenu: View {
       Button("Start Server") { model.setRunning(true) }
         .disabled(model.phase != .off)
     }
-    Button("Open SQL Editor") { model.openEditor() }
+    Button("Open SQL Editor") { Task { await model.openEditor() } }
       .disabled(!model.canOpenEditor)
     Button("Copy Connection String") { model.copyConnectionString() }
+    Divider()
+    Button("Copy Problem Report") { model.copyProblemReport() }
+    Button("Show Today's Log") { NSWorkspace.shared.open(Log.file(for: .now)) }
     Divider()
     if let release = updater.available {
       Button("Update to SQLPilot \(release.version)") { updater.install() }

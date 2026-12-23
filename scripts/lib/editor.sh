@@ -34,6 +34,18 @@ editor_extensions() { # <editor>
   case $1 in vscode) echo "$HOME/.vscode/extensions" ;; cursor) echo "$HOME/.cursor/extensions" ;; esac
 }
 
+# An uninstalled extension keeps its folder, listed in .obsolete, until the editor restarts.
+has_extension() { # <editor> <extension id>
+  local dir root
+  root=$(editor_extensions "$1")
+  for dir in "$root/$2"-*/; do
+    [ -d "$dir" ] || continue
+    dir=${dir%/}
+    grep -qsF "\"${dir##*/}\":true" "$root/.obsolete" || return 0
+  done
+  return 1
+}
+
 editor_csharp() { # <editor>
   case $1 in vscode) echo ms-dotnettools.csdevkit ;; cursor) echo anysphere.csharp ;; esac
 }
@@ -84,18 +96,67 @@ editor_connection_state() { # <editor>
   editor_connection "$settings" check 2>/dev/null || echo unreadable
 }
 
+# Store downloads fail now and then, so it tries twice. The log gets the reason.
+# Never updates one that's there: an editor that is open during the update can't
+# open the connect link until it restarts. Editors update extensions themselves.
+add_extension() { # <editor> <editor cli> <extension id>
+  local out try
+  if has_extension "$1" "$3"; then return 0; fi
+  shift
+  for try in 1 2; do
+    out=$("$1" --install-extension "$2" --force 2>&1) && return 0
+    log_line "$2, try $try: $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
+  done
+  return 1
+}
+
 install_editor_extensions() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
   cli=$(editor_cli "$1" "$2")
-  if "$cli" --install-extension ms-mssql.mssql --force >/dev/null 2>&1; then ok "$name: SQL Server extension"
+  if add_extension "$1" "$cli" ms-mssql.mssql; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
-  if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"
+  if add_extension "$1" "$cli" "$(editor_csharp "$1")"; then ok "$name: C# extension"
   else warn "Could not install the $name C# extension. Install it from the Extensions view."; fi
+}
+
+# The SQL extension connects through a database service that must match the Mac.
+# VS Code's store ships one. Cursor's ships only the Linux build, so without this
+# the first connection, and the first after every extension update, stops to
+# download it (two 90 MB downloads in a row). The extension prefers an OSX folder
+# when there is one. If this fails, the extension still downloads it itself.
+install_editor_service() { # <editor>
+  local dir version arch=x64 tmp ready=0
+  dir=$(ls -td "$(editor_extensions "$1")"/ms-mssql.mssql-*/sqltoolsservice/*/ 2>/dev/null | head -1) || dir=""
+  dir=${dir%/} version=${dir##*/}
+  case $version in "" | *[!0-9.]*) return 0 ;; esac
+  if [ -x "$dir/OSX/MicrosoftSqlToolsServiceLayer" ]; then return 0; fi
+  # The Portable build works too, but only with the .NET runtime extension.
+  if [ -f "$dir/Portable/MicrosoftSqlToolsServiceLayer.dll" ] && has_extension "$1" ms-dotnettools.vscode-dotnet-runtime; then return 0; fi
+  if [ "$(uname -m)" = arm64 ]; then arch=arm64; fi
+  say "$(editor_name "$1"): downloading the database service it connects with (90 MB)"
+  tmp=$(mktemp -d "$dir/.sqlpilot-XXXXXX") || return 0
+  if curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60 -o "$tmp/service.tar.gz" \
+      "https://github.com/microsoft/sqltoolsservice/releases/download/$version/microsoft.sqltools.servicelayer-osx-$arch-net10.0.tar.gz" \
+    && mkdir "$tmp/OSX" && tar -xzf "$tmp/service.tar.gz" -C "$tmp/OSX" && [ -x "$tmp/OSX/MicrosoftSqlToolsServiceLayer" ]; then
+    # Moved in whole, so the extension never sees half of it.
+    if [ -e "$dir/OSX" ] || mv "$tmp/OSX" "$dir/OSX"; then ready=1; fi
+  fi
+  # Before any output: if the app has quit, printing ends this script.
+  rm -rf "$tmp"
+  if ((ready)); then ok "$(editor_name "$1"): ready to connect"
+  else warn "$(editor_name "$1"): couldn't download the database service, so its first connection will be slow"; fi
+}
+
+# setup.sh editors: the app runs this in the background, so it takes no lock.
+prepare_editors() {
+  local editor
+  for editor in $(installed_editors); do install_editor_service "$editor"; done
 }
 
 setup_editor() { # <editor> <app path>
   install_editor_extensions "$1" "$2"
+  install_editor_service "$1"
   if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$(editor_name "$1"): saved connection \"$PROFILE\""
   else warn "Could not add the $(editor_name "$1") connection; add it by hand with the details below."; fi
 }

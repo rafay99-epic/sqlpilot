@@ -23,7 +23,7 @@ CLIPBOARD=$(pbpaste)
 fails=0
 
 cleanup() {
-  docker rm -f "$NAME" "${NAME}2" >/dev/null 2>&1
+  docker rm -f "$NAME" "${NAME}2" "$NAME-other" >/dev/null 2>&1
   docker volume rm "$NAME-data" "${NAME}2-data" >/dev/null 2>&1
   printf '%s' "$CLIPBOARD" | pbcopy
   rm -rf "$SANDBOX"
@@ -87,8 +87,9 @@ check "stale lock from a killed run is ignored" [ $? = 0 ]
 setup port-taken MSSQL_CONTAINER="${NAME}2"
 rc=$?; check "busy port fails with a clear message" eval "[ $rc != 0 ] && logged port-taken 'already in use'"
 
-env HOME="$(mktemp -d)" MSSQL_CONTAINER="$NAME" SQLSETUP_SKIP_APPS=1 /bin/bash "$SETUP" </dev/null >"$LOGS/no-pw" 2>&1
-rc=$?; check "existing container with unknown password fails clearly" eval "[ $rc != 0 ] && logged no-pw 'password is unknown'"
+mv "$SANDBOX/home/.sqlserver-mac/sa_password" "$SANDBOX/pw"
+setup no-pw MSSQL_MEMORY_MB=2560 MSSQL_CPUS=2
+rc=$?; check "a deleted password file is recovered from the container" eval "[ $rc = 0 ] && cmp -s '$SANDBOX/pw' '$SANDBOX/home/.sqlserver-mac/sa_password'"
 
 setup too-small MSSQL_MEMORY_MB=1024
 rc=$?; check "memory below SQL Server's floor is rejected" eval "[ $rc != 0 ] && logged too-small 'at least 2560'"
@@ -100,10 +101,18 @@ app() { env HOME="$SANDBOX/home" MSSQL_CONTAINER="$NAME" MSSQL_PORT="$PORT" SQLS
 state_of() { app status | sed -n 's/^state|//p'; }
 check "status says on when the database is running" [ "$(state_of)" = on ]
 check "status lists every part" eval '[ "$(app status | grep -c "^check|")" -ge 9 ]'
-app stop >"$LOGS/app-stop"
+docker update --restart unless-stopped "$NAME" >/dev/null # as SQLPilot 0.4 made it
+# Another container keeps Stop from quitting the Docker these tests run on.
+docker run -d --rm --name "$NAME-other" --platform linux/amd64 --entrypoint sleep mcr.microsoft.com/mssql/server:2022-latest 3600 >/dev/null
+t0=$(now); app stop >"$LOGS/app-stop"; dt=$(echo "$(now) - $t0" | bc)
+check "stop is SQL Server's own clean shutdown, not a kill after a timeout (${dt}s)" eval '[ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" != 137 ] && [ "$(echo "$dt < 20" | bc)" = 1 ]'
+check "stop leaves Docker on for another running container" eval 'docker info >/dev/null 2>&1'
 check "stop turns it off" eval '[ "$(state_of)" = off ] && [ "$(docker inspect -f "{{.State.Running}}" "$NAME")" = false ]'
 t0=$(now); app start >"$LOGS/app-start"; rc=$?; dt=$(echo "$(now) - $t0" | bc)
 check "start turns it back on (${dt}s)" eval "[ $rc = 0 ] && [ \"\$(state_of)\" = on ]"
+docker update --restart unless-stopped "$NAME" >/dev/null
+setup old-policy MSSQL_MEMORY_MB=2560 MSSQL_CPUS=2
+check "Repair stops an older container from starting with Docker" [ "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$NAME")" = no ]
 setup ui-run MSSQL_MEMORY_MB=2560 MSSQL_CPUS=2 SQLSETUP_UI=1
 check "app-mode setup reports step 6 of 6 and never prints the password" eval "grep -q '^progress|6|6|' '$LOGS/ui-run' && ! grep -q 'Dev-' '$LOGS/ui-run'"
 

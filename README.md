@@ -8,9 +8,9 @@ SQLPilot is a small Mac app (Apple Silicon or Intel) that gives students a local
 
 - installs whatever is missing (Rosetta, Docker Desktop, .NET SDK, and VS Code or Cursor if neither is there, the student picks) behind one password prompt, with no Terminal
 - runs SQL Server 2022 Developer Edition in Docker, sized to the Mac's RAM and CPUs
-- has a switch to start and stop the server, a health check of every part, and one Repair button
+- has a switch to start and stop the server (Stop quits Docker too, unless other containers are running), a health check of every part, and one Repair button
 - sets up Microsoft's SQL Server extension in VS Code, Cursor, or both, and opens it connected, on its Object Explorer (like SSMS)
-- lives in the menu bar too, with Start, Stop and Open SQL Editor
+- lives in the menu bar too, with Start, Stop, Open SQL Editor (starts the server first if it's off) and Copy Problem Report
 - keeps a daily log of everything it does, including crashes
 - updates itself: checks GitHub for a new release on launch and every 6 hours, installs it in place (through Homebrew when it came from the cask), then brings the student's tools up to date too
 
@@ -34,7 +34,7 @@ Everything SQLPilot and its setup script do lands in one file per day:
 ~/Library/Logs/SQLPilot/2026-11-25.log
 ```
 
-Launches, installs and repairs, start and stop, state changes, updates, errors with their exit codes, and crashes (uncaught exceptions, fatal signals, and an unclean exit noticed on the next launch). Logs older than 14 days are deleted. In the app: **Help > Show Today's Log**, **Open Logs Folder**, or **Copy Problem Report** (log tail plus health checks, password masked) to send to a teacher. App lines also show in Console.app under `com.syntaxlabtechnology.sqlpilot`.
+Launches, installs and repairs, start and stop, state changes, updates, errors with their exit codes, and crashes (uncaught exceptions, fatal signals, and an unclean exit noticed on the next launch). Logs older than 14 days are deleted. In the app: **Help > Show Today's Log**, **Open Logs Folder**, or **Copy Problem Report** (log tail plus health checks, password masked) to send to a teacher. The menu bar icon's menu has the log and the problem report too. App lines also show in Console.app under `com.syntaxlabtechnology.sqlpilot`.
 
 ## Channels
 
@@ -93,7 +93,7 @@ The app holds no install logic. It runs the bundled `scripts/setup.sh` with `SQL
 
 SQLPilot works with VS Code and Cursor. Setup and Repair configure every one that's installed (SQL Server extension, a C# extension, and the saved "Local SQL Server" connection). If neither is installed, the student picks one on the Install screen (or at the Terminal prompt) and setup installs it. With both installed, a picker next to **Open** chooses which one opens; the `sqlserver ui` helper uses the same pick.
 
-There is only ever one SQL Server. Both editors save the same "Local SQL Server" profile (same container, port and password), so VS Code and Cursor can be open at the same time on the same databases, and the switch in SQLPilot turns that one server on and off for both. Setup is locked so two runs can't overlap, and the upgrade pass updates extensions without touching the saved connections.
+There is only ever one SQL Server. Both editors save the same "Local SQL Server" profile (same container, port and password), so VS Code and Cursor can be open at the same time on the same databases, and the switch in SQLPilot turns that one server on and off for both. Setup is locked so two runs can't overlap, and the upgrade pass leaves the saved connections alone.
 
 ## Updates
 
@@ -101,11 +101,13 @@ The app checks the [latest release](https://github.com/rafay99-epic/sqlpilot/rel
 
 On the first launch of a new version, the app runs `setup.sh upgrade` once, shown as "Updating tools…":
 
-- the SQL Server and C# extensions in every installed editor, updated to the newest
+- the SQL Server and C# extensions, installed in an editor that is missing one (editors keep them up to date themselves)
 - dotnet-ef, updated to the newest release for the installed .NET major version
 - the newest SQL Server 2022 image. When it changed, the container moves onto it with the same port, limits and volume, so every database stays. The old container is kept until the new one is ready and comes back if it isn't. The server ends on or off, as it was. If Docker isn't running, SQL Server waits for the next update.
 
-It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also brings the extensions and dotnet-ef up to date.
+It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also installs missing extensions and brings dotnet-ef up to date.
+
+Cursor needs one more thing. Its extension store ships the SQL Server extension with only the Linux build of the database service it connects through, so on a Mac the first connection after every extension update would wait for a 90 MB download, which can stall. Setup downloads the Mac build up front, and SQLPilot checks for it in the background whenever it opens or comes to the front.
 
 Versions come from the commit count (see Versions), so every merge to `main` is a new version and gets this pass.
 
@@ -122,7 +124,7 @@ Override with `MSSQL_MEMORY_MB` and `MSSQL_CPUS`. The server listens on `127.0.0
 
 ## Terminal use
 
-`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`, `upgrade`), and setup installs a `sqlserver` helper:
+`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`, `editors`, `upgrade`), and setup installs a `sqlserver` helper:
 
 ```
 sqlserver ui [vscode|cursor]         open the SQL editor connected, Object Explorer like SSMS
