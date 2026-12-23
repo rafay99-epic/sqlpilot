@@ -7,9 +7,10 @@
 # the branches with no shared history, and every later dev -> main PR would
 # conflict. So this builds that one commit on top of main, pushes it as
 # promote/0.N and opens a PR from it. Squash and merge it once CI is green; the
-# merge to main publishes the release.
+# merge to main publishes the release. --merge turns on auto-merge so that
+# happens by itself (the Release workflow runs it that way).
 #
-#   .github/scripts/promote.sh
+#   .github/scripts/promote.sh [--merge]
 set -euo pipefail
 
 git fetch --quiet origin main dev
@@ -50,6 +51,10 @@ git push --quiet --force origin "$commit:refs/heads/$branch"
 gh pr create --base main --head "$branch" --title "$title" --body "$changes"
 if [ -n "$stale_notes" ]; then
   echo "Warning: main has changes that didn't come from dev, so the notes may repeat"
-  echo "earlier releases. The PR body becomes the release notes: trim it before merging."
+  echo "earlier releases. The PR body becomes the release notes: trim it, then merge."
+elif [ "${1:-}" = --merge ]; then
+  gh pr merge "$branch" --squash --auto
+  echo "It merges by itself once CI is green, and that publishes SQLPilot $version."
+  exit 0
 fi
 echo "Squash and merge that PR once CI is green to publish SQLPilot $version."

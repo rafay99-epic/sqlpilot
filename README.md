@@ -145,7 +145,7 @@ Needs Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Releases
 
-Work lands on `dev` (the default branch) through squash-merged pull requests. `main` is what students get: it only moves when `.github/scripts/promote.sh` opens a release PR and it's squash-merged, one commit per release. Both branches keep a linear history and need the **Scripts** and **App** checks; the full flow is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Work lands on `dev` (the default branch) through squash-merged pull requests. `main` is what students get: it only moves when a release PR from `.github/scripts/promote.sh` is squash-merged, one commit per release. To ship, run **Actions > Release**: it opens that PR and merges it once CI is green. Both branches keep a linear history and need the **Scripts** and **App** checks; the full flow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Each merge to `main` runs [CI](.github/workflows/ci.yml), which tests, builds, signs, notarizes, publishes release `v0.<commits>` with `SQLPilot.dmg` (notes: the changes listed in the release PR), and bumps the cask in [rafay99-epic/homebrew-apps](https://github.com/rafay99-epic/homebrew-apps).
 
@@ -158,6 +158,7 @@ Repo secrets the release job needs. There are no ad-hoc builds: if a signing sec
 | `APPLE_API_KEY` | contents of the App Store Connect API key (`AuthKey_XXXX.p8`) |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | the key's ID and issuer ID |
 | `TAP_TOKEN` | fine-grained token with Contents read/write on `homebrew-apps` (the shared tap token; without it the cask bump is skipped) |
+| `RELEASE_TOKEN` | fine-grained token with Contents and Pull requests read/write on `sqlpilot`, for the **Release** button |
 
 The website is the Vercel project `sqlpilot` (root directory `apps/website`). Vercel deploys every push to `main` and previews every PR.
 
