@@ -167,11 +167,12 @@ check "Stop leaves Docker on while other containers run" eval '! quit_docker abc
 old_docker=$( (source "$SETUP"; docker_up() { :; }; saved_password() { return 1; }; osascript() { echo "osascript $*"; }
   docker() { [ "$1" != desktop ]; }; server_stop) 2>&1)
 check "Stop leaves a Docker without the desktop command on, and says so" eval 'echo "$old_docker" | grep -q "Docker stays on" && ! echo "$old_docker" | grep -q osascript'
-up_to_date=$( (source "$SETUP"; HOME="$SANDBOX/up"; mkdir -p "$HOME/.vscode/extensions/ms-mssql.mssql-1.0" "$HOME/.vscode/extensions/ms-dotnettools.csdevkit-1.0"
-  installed_editors() { echo "vscode cursor"; }; editor_app() { echo "/$1"; }; install_editor_extensions() { echo "installs $1"; }
-  take_lock() { :; }; install_helper() { :; }; install_dotnet_ef() { :; }; upgrade_sql_server() { :; }
-  run_upgrade) | grep installs)
-check "an app update downloads only the editor extensions that are missing" [ "$up_to_date" = "installs cursor" ]
+mkdir -p "$SANDBOX/up/.vscode/extensions/ms-mssql.mssql-1.0" "$SANDBOX/up/.vscode/extensions/ms-dotnettools.csdevkit-1.0" "$SANDBOX/up/.cursor/extensions/ms-mssql.mssql-1.0-universal"
+echo '{"ms-mssql.mssql-1.0-universal":true}' >"$SANDBOX/up/.cursor/extensions/.obsolete"
+installs=$( (source "$SETUP"; HOME="$SANDBOX/up"; editor_cli() { echo "cli_$1"; }
+  cli_vscode() { echo "vscode $2" >&3; }; cli_cursor() { echo "cursor $2" >&3; }
+  for e in vscode cursor; do install_editor_extensions "$e" /app; done) 3>&1 >/dev/null 2>&1 | tr '\n' ',')
+check "only missing extensions are installed; one that was uninstalled counts as missing" [ "$installs" = "cursor ms-mssql.mssql,cursor anysphere.csharp," ]
 
 # Cursor's store ships only the Linux database service; VS Code's ships a portable one plus the runtime for it.
 service="$SANDBOX/svc"
@@ -195,7 +196,7 @@ check "Cursor gets the Mac database service once; VS Code already has one" eval 
 
 flaky="$SANDBOX/flaky-cli"
 printf '#!/bin/bash\necho x >>"%s"; [ "$(wc -l <"%s")" -ge "$OK_ON" ] || { echo "Error: socket hang up"; exit 1; }\n' "$SANDBOX/tries" "$SANDBOX/tries" >"$flaky"; chmod +x "$flaky"
-install_ext() { rm -f "$SANDBOX/tries"; (source "$SETUP"; LOG_DIR="$SANDBOX/ext-log"; OK_ON=$1 add_extension "$flaky" some.ext); }
+install_ext() { rm -f "$SANDBOX/tries"; (source "$SETUP"; LOG_DIR="$SANDBOX/ext-log"; OK_ON=$1 add_extension cursor "$flaky" some.ext); }
 check "an extension download that fails once is retried, and the reason is logged" eval 'install_ext 2 && grep -q "some.ext, try 1: Error: socket hang up" "$SANDBOX"/ext-log/*.log'
 check "one that keeps failing is reported after two tries" eval '! install_ext 9 && [ "$(wc -l <"$SANDBOX/tries" | tr -d " ")" = 2 ]'
 ef() { # <installed dotnet-ef version, or none>

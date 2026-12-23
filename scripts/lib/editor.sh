@@ -34,7 +34,17 @@ editor_extensions() { # <editor>
   case $1 in vscode) echo "$HOME/.vscode/extensions" ;; cursor) echo "$HOME/.cursor/extensions" ;; esac
 }
 
-has_extension() { ls -d "$(editor_extensions "$1")/$2"-* >/dev/null 2>&1; } # <editor> <extension id>
+# An uninstalled extension keeps its folder, listed in .obsolete, until the editor restarts.
+has_extension() { # <editor> <extension id>
+  local dir root
+  root=$(editor_extensions "$1")
+  for dir in "$root/$2"-*/; do
+    [ -d "$dir" ] || continue
+    dir=${dir%/}
+    grep -qsF "\"${dir##*/}\":true" "$root/.obsolete" || return 0
+  done
+  return 1
+}
 
 editor_csharp() { # <editor>
   case $1 in vscode) echo ms-dotnettools.csdevkit ;; cursor) echo anysphere.csharp ;; esac
@@ -87,8 +97,12 @@ editor_connection_state() { # <editor>
 }
 
 # Store downloads fail now and then, so it tries twice. The log gets the reason.
-add_extension() { # <editor cli> <extension id>
+# Never updates one that's there: an editor that is open during the update can't
+# open the connect link until it restarts. Editors update extensions themselves.
+add_extension() { # <editor> <editor cli> <extension id>
   local out try
+  if has_extension "$1" "$3"; then return 0; fi
+  shift
   for try in 1 2; do
     out=$("$1" --install-extension "$2" --force 2>&1) && return 0
     log_line "$2, try $try: $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
@@ -100,9 +114,9 @@ install_editor_extensions() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
   cli=$(editor_cli "$1" "$2")
-  if add_extension "$cli" ms-mssql.mssql; then ok "$name: SQL Server extension"
+  if add_extension "$1" "$cli" ms-mssql.mssql; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
-  if add_extension "$cli" "$(editor_csharp "$1")"; then ok "$name: C# extension"
+  if add_extension "$1" "$cli" "$(editor_csharp "$1")"; then ok "$name: C# extension"
   else warn "Could not install the $name C# extension. Install it from the Extensions view."; fi
 }
 
