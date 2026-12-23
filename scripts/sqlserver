@@ -22,7 +22,8 @@ case "${1:-help}" in
       for _ in $(seq 90); do docker info >/dev/null 2>&1 && break; sleep 2; done
       docker info >/dev/null 2>&1 || die "Docker didn't start. Open Docker Desktop, wait until it's running, then try again."
     fi
-    docker start "$NAME" >/dev/null && echo "Started. SQL Server takes about 20 seconds to accept logins." ;;
+    docker start "$NAME" >/dev/null || die "SQL Server didn't start (Docker's reason is above). Open SQLPilot and use Repair."
+    echo "Started. SQL Server takes about 20 seconds to accept logins." ;;
   stop)     docker stop -t 60 "$NAME" >/dev/null && echo "Stopped. RAM is free again." ;;
   status)   docker ps -a --filter "name=^/$NAME$" --format '{{.Names}}: {{.Status}}' ;;
   info)     cat "$DIR/connection.txt" ;;

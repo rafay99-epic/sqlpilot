@@ -61,7 +61,8 @@ status_report() {
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
   [ -n "$port" ] || port=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || port=""
   PORT=${port:-$PORT}
-  PASSWORD=$(saved_password) || PASSWORD=""
+  # Only ask a Docker that answered, so a stuck one costs one timeout, not two.
+  if ((docker_ok)); then PASSWORD=$(saved_password) || PASSWORD=""; else PASSWORD=$(cat "$PW_FILE" 2>/dev/null) || PASSWORD=""; fi
   if [ ! -f "$PW_FILE" ] && [ -n "$PASSWORD" ]; then minor+=("The saved password is missing.") ; fi
   local editors editor name
   editors=$(installed_editors)
