@@ -107,6 +107,8 @@ On the first launch of a new version, the app runs `setup.sh upgrade` once, show
 
 It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also brings the extensions and dotnet-ef up to date.
 
+Cursor needs one more thing. Its extension store ships the SQL Server extension with only the Linux build of the database service it connects through, so on a Mac the first connection after every extension update would wait for a 90 MB download, which can stall. Setup downloads the Mac build up front, and SQLPilot checks for it in the background whenever it opens or comes to the front.
+
 Versions come from the commit count (see Versions), so every merge to `main` is a new version and gets this pass.
 
 ## Sizing
@@ -122,7 +124,7 @@ Override with `MSSQL_MEMORY_MB` and `MSSQL_CPUS`. The server listens on `127.0.0
 
 ## Terminal use
 
-`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`, `upgrade`), and setup installs a `sqlserver` helper:
+`scripts/setup.sh` also works on its own (`setup`, `status`, `start`, `stop`, `editors`, `upgrade`), and setup installs a `sqlserver` helper:
 
 ```
 sqlserver ui [vscode|cursor]         open the SQL editor connected, Object Explorer like SSMS

@@ -11,6 +11,7 @@ final class ServerModel {
   private(set) var checkedAt: Date?
 
   private var refreshing = false
+  private var preparingEditors = false
   /// Bumped when an action starts, so a status check already in flight
   /// doesn't overwrite its phase with what was true before it.
   private var actionCount = 0
@@ -62,6 +63,16 @@ final class ServerModel {
       try? await Task.sleep(for: .seconds(3))
     }
     phase = .broken("SQL Server is taking too long to start.")
+  }
+
+  /// Downloads what an editor would otherwise fetch during its first connection.
+  /// Runs in the background after a check, since editors update their extensions
+  /// on their own; it does nothing when all is in place.
+  func prepareEditors() async {
+    guard !preparingEditors, phase == .on || phase == .off else { return }
+    preparingEditors = true
+    defer { preparingEditors = false }
+    _ = await run(.editors) { _ in }
   }
 
   private func readStatus() async {

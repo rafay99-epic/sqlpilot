@@ -10,6 +10,8 @@
 #   setup.sh status    read-only health report for the app
 #   setup.sh start     turn the database on
 #   setup.sh stop      turn it off, and Docker too if nothing else uses it
+#   setup.sh editors   download what an editor would otherwise fetch on its
+#                      first connection
 #   setup.sh upgrade   after an app update: missing extensions, newest dotnet-ef and
 #                      SQL Server 2022 image, databases kept
 #
@@ -85,7 +87,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     status) LOG_TAG=status; docker() { bounded 20 command docker "$@"; }; status_report ;;
     start)  log_begin start; server_start ;;
     stop)   log_begin stop; server_stop ;;
+    editors) LOG_TAG=editors; prepare_editors ;;
     upgrade) log_begin upgrade; run_upgrade ;;
-    *) echo "usage: setup.sh [setup|status|start|stop|upgrade]" >&2; exit 2 ;;
+    *) echo "usage: setup.sh [setup|status|start|stop|editors|upgrade]" >&2; exit 2 ;;
   esac
 fi

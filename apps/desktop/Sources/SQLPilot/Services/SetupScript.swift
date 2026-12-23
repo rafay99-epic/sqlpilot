@@ -22,7 +22,7 @@ struct ScriptLine: Equatable {
 /// of Terminal output, on this build's channel (its own server for Dev).
 struct SetupScript: Sendable {
   enum Command: String {
-    case status, start, stop, setup, upgrade
+    case status, start, stop, setup, editors, upgrade
   }
 
   let url: URL
