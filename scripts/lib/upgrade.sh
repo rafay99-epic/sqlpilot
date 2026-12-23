@@ -8,7 +8,13 @@ run_upgrade() {
   local editors="" editor app
   [ -n "${SQLSETUP_SKIP_APPS:-}" ] || editors=$(installed_editors)
   for editor in $editors; do
-    app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
+    # Editors update their own extensions, so only a missing one is worth the
+    # download: Start is disabled while this runs.
+    if has_extension "$editor" ms-mssql.mssql && has_extension "$editor" "$(editor_csharp "$editor")"; then
+      ok "$(editor_name "$editor"): extensions installed"
+    else
+      app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
+    fi
   done
   [ -n "$editors" ] || say "No SQL editor installed"
   step "Updating command-line tools"
@@ -25,6 +31,7 @@ upgrade_sql_server() {
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || { say "SQL Server isn't set up"; return 0; }
   PASSWORD=$(saved_password) || { warn "The saved password is missing, so SQL Server wasn't updated."; return 0; }
   [ "$state" = running ] && was_running=1
+  no_autostart
 
   say "Checking for a newer SQL Server 2022 (an update is about 1.5 GB)..."
   if ! docker pull --platform linux/amd64 "$IMAGE" >/dev/null 2>&1; then
@@ -43,7 +50,7 @@ upgrade_sql_server() {
     return 0
   fi
   say "Moving SQL Server to the newer version (databases are kept)..."
-  docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
+  stop_container
   if ! docker rename "$NAME" "$NAME-previous"; then
     if ((was_running)); then docker start "$NAME" >/dev/null 2>&1 || true; fi
     warn "Could not update SQL Server; it tries again next launch."
@@ -61,7 +68,7 @@ upgrade_sql_server() {
     if ((was_running)); then docker start "$NAME" >/dev/null; fi
     return 0
   fi
-  if ((!was_running)); then docker stop -t 60 "$NAME" >/dev/null; fi
+  if ((!was_running)); then stop_container; fi
 }
 
 # A swap cut off midway leaves "<name>-previous". The current container wins

@@ -22,11 +22,11 @@ bounded() { # bounded <seconds> <command...>
 docker_up() { bounded 20 command docker info >/dev/null 2>&1; }
 docker_down() { ! docker_up; }
 
-wait_for() { # wait_for <seconds> <command...>: retries every 2 s until it succeeds
+wait_for() { # wait_for <seconds> <command...>: retries twice a second until it succeeds
   local end=$((SECONDS + $1)); shift
   until "$@"; do
     ((SECONDS < end)) || return 1
-    sleep 2
+    sleep 0.5
   done
 }
 

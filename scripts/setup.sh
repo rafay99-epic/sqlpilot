@@ -9,8 +9,8 @@
 #   setup.sh [setup]   install or repair (default)
 #   setup.sh status    read-only health report for the app
 #   setup.sh start     turn the database on
-#   setup.sh stop      turn it off
-#   setup.sh upgrade   after an app update: newest extensions, dotnet-ef and
+#   setup.sh stop      turn it off, and Docker too if nothing else uses it
+#   setup.sh upgrade   after an app update: missing extensions, newest dotnet-ef and
 #                      SQL Server 2022 image, databases kept
 #
 # Overrides: MSSQL_SA_PASSWORD, MSSQL_PORT, MSSQL_CONTAINER, MSSQL_IMAGE,

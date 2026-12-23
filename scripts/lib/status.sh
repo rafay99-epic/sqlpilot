@@ -68,7 +68,7 @@ status_report() {
   editors=$(installed_editors)
   for editor in $editors; do
     name=$(editor_name "$editor")
-    if ! ls -d "$(editor_extensions "$editor")"/ms-mssql.mssql-* >/dev/null 2>&1; then
+    if ! has_extension "$editor" ms-mssql.mssql; then
       emit_check "$editor" bad "$name" "SQL Server extension missing"; minor+=("The SQL editor in $name isn't set up.")
       continue
     fi

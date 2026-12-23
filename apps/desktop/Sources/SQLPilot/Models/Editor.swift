@@ -13,8 +13,13 @@ enum Editor: String, CaseIterable, Identifiable {
     }
   }
 
-  func open(port: String) {
+  /// The server text must match the saved connection's (editor-connection.js)
+  /// exactly, or the extension opens an empty connection form instead of
+  /// connecting. Async, because the plain open() freezes the app until the
+  /// editor has launched.
+  func open(port: String) async throws {
     let link = "\(rawValue)://ms-mssql.mssql/connect?server=localhost%2C\(port)&database=master&user=sa&authenticationType=SqlLogin"
-    if let url = URL(string: link) { NSWorkspace.shared.open(url) }
+    guard let url = URL(string: link) else { throw URLError(.badURL) }
+    _ = try await NSWorkspace.shared.open(url, configuration: .init())
   }
 }

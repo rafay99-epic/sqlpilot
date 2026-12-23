@@ -35,7 +35,8 @@ final class ServerModel {
     set { preferredEditor = newValue }
   }
 
-  var canOpenEditor: Bool { isOn && !report.editors.isEmpty }
+  /// Off counts too: opening the editor starts the server first.
+  var canOpenEditor: Bool { canToggle && !report.editors.isEmpty }
 
   // MARK: Checking
 
@@ -108,7 +109,7 @@ final class ServerModel {
       Log.info("Setup finished")
       UserDefaults.standard.set(AppVersion.short, forKey: Self.toolsVersionKey)
       await refresh()
-      if phase == .on { openEditor() }
+      if phase == .on { await openEditor() }
     } else {
       Log.error("Setup failed: \(failure ?? "exit \(status)")")
       phase = .broken(failure ?? "Setup stopped before it finished.")
@@ -173,9 +174,16 @@ final class ServerModel {
     Task { on ? await start() : await stop() }
   }
 
-  func openEditor() {
-    guard !report.editors.isEmpty else { return }
-    editor.open(port: report.port)
+  /// Opens the editor connected to the server, starting the server first if
+  /// it's off. The log line says what the editor was handed, since what
+  /// happens next is only in the editor's own log.
+  func openEditor() async {
+    guard !report.editors.isEmpty else { return Log.error("No SQL editor to open: VS Code and Cursor aren't installed") }
+    if phase == .off { await start() }
+    guard phase == .on else { return Log.error("\(editor.name) not opened: the server isn't on") }
+    let health = report.checks.first { $0.id == editor.rawValue }?.detail ?? "unknown"
+    Log.info("Opening \(editor.name) on port \(report.port) (editor check: \(health))")
+    do { try await editor.open(port: report.port) } catch { Log.error("\(editor.name) didn't open: \(error.localizedDescription)") }
   }
 
   func copyConnectionString() {
