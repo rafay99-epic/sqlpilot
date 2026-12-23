@@ -52,6 +52,8 @@ gh pr create --base main --head "$branch" --title "$title" --body "$changes"
 if [ -n "$stale_notes" ]; then
   echo "Warning: main has changes that didn't come from dev, so the notes may repeat"
   echo "earlier releases. The PR body becomes the release notes: trim it, then merge."
+  # Fail the Release button so a release that won't merge by itself doesn't look shipped.
+  [ "${1:-}" != --merge ] || exit 1
 elif [ "${1:-}" = --merge ]; then
   gh pr merge "$branch" --squash --auto
   echo "It merges by itself once CI is green, and that publishes SQLPilot $version."

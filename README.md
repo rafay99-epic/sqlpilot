@@ -158,7 +158,7 @@ Repo secrets the release job needs. There are no ad-hoc builds: if a signing sec
 | `APPLE_API_KEY` | contents of the App Store Connect API key (`AuthKey_XXXX.p8`) |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | the key's ID and issuer ID |
 | `TAP_TOKEN` | fine-grained token with Contents read/write on `homebrew-apps` (the shared tap token; without it the cask bump is skipped) |
-| `RELEASE_TOKEN` | fine-grained token with Contents and Pull requests read/write on `sqlpilot`, for the **Release** button |
+| `RELEASE_TOKEN` | fine-grained token with Contents, Pull requests and Workflows read/write on `sqlpilot`, for the **Release** button |
 
 The website is the Vercel project `sqlpilot` (root directory `apps/website`). Vercel deploys every push to `main` and previews every PR.
 

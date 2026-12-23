@@ -5,9 +5,10 @@ name: Release
 # turns on auto-merge. The PR squash-merges once CI is green, and that merge
 # publishes the release (ci.yml).
 #
-# Needs RELEASE_TOKEN: a fine-grained token on this repo with Contents and Pull
-# requests read/write. GITHUB_TOKEN can't stand in: a PR it opens or merges
-# doesn't start other workflows, so CI would never test or publish the release.
+# Needs RELEASE_TOKEN: a fine-grained token on this repo with Contents, Pull
+# requests and Workflows read/write. GITHUB_TOKEN can't stand in: it can't push
+# a commit that changes .github/workflows, and a PR it opens or merges doesn't
+# start other workflows, so CI would never test or publish the release.
 on:
   workflow_dispatch:
 
