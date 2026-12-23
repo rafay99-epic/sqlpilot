@@ -25,8 +25,13 @@ take_lock() {
   mkdir -p "$CONFIG_DIR"
   chmod 700 "$CONFIG_DIR"
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    # A lock left by a killed run is stale once its PID is gone.
-    kill -0 "$(cat "$LOCK_DIR/pid" 2>/dev/null)" 2>/dev/null && die "Setup is already running in another window."
+    # A lock left by a killed run is stale unless its PID is still bash
+    # running setup.sh. After a restart that PID can belong to any program.
+    local pid
+    pid=$(cat "$LOCK_DIR/pid" 2>/dev/null) || pid=""
+    if [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | grep -q 'bash .*setup\.sh'; then
+      die "Setup is already running in another window."
+    fi
   fi
   echo $$ >"$LOCK_DIR/pid"
   # Released by on_exit (lib/log.sh), which also logs the exit code.
@@ -37,8 +42,12 @@ take_lock() {
 start_docker() {
   step "Starting Docker"
   ENGINE=docker
-  if docker_up; then
+  local rc=0
+  docker_up || rc=$?
+  if ((rc == 0)); then
     ok "Docker is running"
+  elif ((rc == 124)); then
+    die "$DOCKER_STUCK"
   elif [ -d "$DOCKER_APP" ]; then
     # Size the VM before its first boot instead of Docker's default (half of RAM).
     if ((NEW_DOCKER)); then write_docker_settings "$VM" "$CPUS"; fi
@@ -81,8 +90,8 @@ fit_docker_vm() {
 load_password() { # <container state>
   if [ -n "${MSSQL_SA_PASSWORD:-}" ]; then
     PASSWORD=$MSSQL_SA_PASSWORD
-  elif [ -f "$PW_FILE" ]; then
-    PASSWORD=$(<"$PW_FILE")
+  elif PASSWORD=$(saved_password); then
+    :
   elif [ "$1" != missing ] || docker volume inspect "$VOLUME" >/dev/null 2>&1; then
     die "Container or volume '$NAME' already exists but its password is unknown.
 Re-run with MSSQL_SA_PASSWORD='...' or remove it: docker rm -f $NAME && docker volume rm $VOLUME"
@@ -110,17 +119,19 @@ start_sql_server() {
     fi
     say "Downloading SQL Server (about 1.5 GB the first time)..."
     docker pull --platform linux/amd64 "$IMAGE" >/dev/null || die "SQL Server download failed. Check your internet connection."
-    create_container "$PORT" "${MEM}m" "$CPUS" && docker start "$NAME" >/dev/null || die "Could not create the SQL Server container."
+    create_container "$PORT" "${MEM}m" "$CPUS" || die "Could not create the SQL Server container."
+    start_container
     ok "Container created"
   elif [ "$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME")" != "$((MEM * 1048576)) $((CPUS * 1000000000))" ]; then
     # SQL Server reads its memory limit at startup, so a change needs a restart.
-    docker update "${limits[@]}" "$NAME" >/dev/null
-    docker restart -t 60 "$NAME" >/dev/null
+    docker update "${limits[@]}" "$NAME" >/dev/null || die "Couldn't give SQL Server its new memory and CPU limits."
+    docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
+    start_container
     ok "Applied new limits and restarted"
   elif [ "$state" = running ]; then
     ok "Already running"
   else
-    docker start "$NAME" >/dev/null
+    start_container
     ok "Container started"
   fi
 
@@ -146,8 +157,8 @@ wait_until_ready() {
   say "Waiting for SQL Server to accept logins..."
   for ((i = 0; i < 90; i++)); do
     if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
-      docker logs --tail 30 "$NAME" || true
-      die "SQL Server exited. Logs above. In Docker Desktop, make sure Settings > General > 'Use Rosetta for x86_64/amd64 emulation' is on."
+      log_container_tail
+      die "SQL Server exited. In Docker Desktop, make sure Settings > General > 'Use Rosetta for x86_64/amd64 emulation' is on."
     fi
     if sql 'SELECT 1' >/dev/null 2>&1; then
       ok "$(sql "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar) + ' ' + CAST(SERVERPROPERTY('Edition') AS varchar)" | head -1)"

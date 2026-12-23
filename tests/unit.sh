@@ -126,6 +126,31 @@ check "each run lands in today's log with its error and exit code" eval "grep -q
 check "status adds one state line to the log" grep -q '\[setup status\] notinstalled' "$today"
 rm -rf "$fresh_home"
 
+echo "When things go wrong"
+t0=$SECONDS
+stuck=$( (source "$SETUP"; bounded 1 sleep 30 || echo "rc=$?") )
+check "a command that hangs is given up on (exit 124), not waited on forever" eval '[ "$stuck" = rc=124 ] && ((SECONDS - t0 < 10))'
+hung=$( (source "$SETUP"; PW_FILE="$SANDBOX/pw-hung"; echo pw >"$PW_FILE"; docker_up() { return 124; }; installed_editors() { :; }; status_report) 2>/dev/null)
+check "status reports a stuck Docker as broken, with what to do" eval 'echo "$hung" | grep -q "^check|docker|bad|Docker|not responding" && echo "$hung" | grep -q "^state|broken" && echo "$hung" | grep -q "^reason|Docker isn.t responding. Quit Docker Desktop"'
+lock_run() { (source "$SETUP"; mkdir -p "$LOCK_DIR"; echo "$1" >"$LOCK_DIR/pid"; take_lock && echo took) 2>&1; }
+check "a lock whose PID is now another program (after a restart) doesn't block setup" eval '[ "$(lock_run $$)" = took ]'
+bash -c 'sleep 30; :' setup.sh &
+busy=$!
+sleep 1 # until it has become bash setup.sh
+blocked=$(lock_run "$busy")
+check "a lock held by a running setup.sh still blocks a second one" eval 'echo "$blocked" | grep -q "already running"'
+kill "$busy" 2>/dev/null; wait "$busy" 2>/dev/null
+recovered=$( (source "$SETUP"; PW_FILE="$SANDBOX/no-such-file"
+  docker() { [ "$1 $2" = "container inspect" ] && printf 'PATH=/usr/bin\nMSSQL_SA_PASSWORD=%s\nACCEPT_EULA=Y\n' "$PW"; }
+  saved_password) )
+check "a deleted password file is recovered from the container" [ "$recovered" = "$PW" ]
+busy_port_docker() {
+  if [ "$1" = start ]; then echo "Error: driver failed: Bind for 127.0.0.1:1433 failed: port is already allocated" >&2; return 1; fi
+  echo 1433
+}
+port_err=$( (source "$SETUP"; docker() { busy_port_docker "$@"; }; start_container) 2>&1)
+check "SQL Server blocked by a busy port says so, not that the database is missing" eval 'echo "$port_err" | grep -q "Another app is using port 1433"'
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \

@@ -81,7 +81,8 @@ run_setup() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-setup}" in
     setup)  log_begin setup; run_setup ;;
-    status) LOG_TAG=status; status_report ;;
+    # The app waits on status, so no docker call in it may hang.
+    status) LOG_TAG=status; docker() { bounded 20 command docker "$@"; }; status_report ;;
     start)  log_begin start; server_start ;;
     stop)   log_begin stop; server_stop ;;
     upgrade) log_begin upgrade; run_upgrade ;;
