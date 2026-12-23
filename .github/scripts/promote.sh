@@ -55,7 +55,11 @@ if [ -n "$stale_notes" ]; then
   # Fail the Release button so a release that won't merge by itself doesn't look shipped.
   [ "${1:-}" != --merge ] || exit 1
 elif [ "${1:-}" = --merge ]; then
-  gh pr merge "$branch" --squash --auto
+  # Needs Settings > General > "Allow auto-merge" (on since the dev/main split).
+  gh pr merge "$branch" --squash --auto || {
+    echo "Couldn't turn on auto-merge. Check that Settings > Allow auto-merge is on, then merge the PR by hand."
+    exit 1
+  }
   echo "It merges by itself once CI is green, and that publishes SQLPilot $version."
   exit 0
 fi
