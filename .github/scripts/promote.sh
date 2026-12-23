@@ -32,9 +32,15 @@ branch="promote/$version"
 title="release: SQLPilot $version"
 
 # What's new: dev's commits since the last release, which is the newest dev
-# commit whose files match main's (the merge-base before the first release).
+# commit whose files match main's. None matches only if main changed outside
+# this flow (an admin bypass); then fall back to the merge-base, which can list
+# changes an earlier release already shipped.
 released=$(git log --format='%H %T' "$dev" | awk -v t="$(git rev-parse "$main^{tree}")" '$2 == t && !f { print $1; f = 1 }')
-[ -n "$released" ] || released=$(git merge-base "$main" "$dev")
+stale_notes=
+if [ -z "$released" ]; then
+  released=$(git merge-base "$main" "$dev")
+  stale_notes=1
+fi
 changes=$(git log --format='- %s' "$released..$dev")
 
 commit=$(git commit-tree "$dev^{tree}" -p "$main" -m "$title" -m "$changes")
@@ -42,4 +48,8 @@ commit=$(git commit-tree "$dev^{tree}" -p "$main" -m "$title" -m "$changes")
 # run that died before opening its PR is safe to replace.
 git push --quiet --force origin "$commit:refs/heads/$branch"
 gh pr create --base main --head "$branch" --title "$title" --body "$changes"
+if [ -n "$stale_notes" ]; then
+  echo "Warning: main has changes that didn't come from dev, so the notes may repeat"
+  echo "earlier releases. The PR body becomes the release notes: trim it before merging."
+fi
 echo "Squash and merge that PR once CI is green to publish SQLPilot $version."
