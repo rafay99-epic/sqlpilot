@@ -193,6 +193,19 @@ check "quitting the app during that download leaves nothing behind" eval '[ -z "
 rm -rf "$(svc_dir cursor)/OSX"; : >"$service/downloads"; prepare "$service/ok.tar.gz"; prepare "$service/ok.tar.gz"
 check "Cursor gets the Mac database service once; VS Code already has one" eval '[ -x "$(svc_dir cursor)/OSX/MicrosoftSqlToolsServiceLayer" ] && [ "$(ls -A "$(svc_dir cursor)" | tr "\n" " ")" = "Linux OSX " ] && [ "$(wc -l <"$service/downloads" | tr -d " ")" = 1 ] && [ "$(ls "$(svc_dir vscode)")" = Portable ]'
 
+flaky="$SANDBOX/flaky-cli"
+printf '#!/bin/bash\necho x >>"%s"; [ "$(wc -l <"%s")" -ge "$OK_ON" ] || { echo "Error: socket hang up"; exit 1; }\n' "$SANDBOX/tries" "$SANDBOX/tries" >"$flaky"; chmod +x "$flaky"
+install_ext() { rm -f "$SANDBOX/tries"; (source "$SETUP"; LOG_DIR="$SANDBOX/ext-log"; OK_ON=$1 add_extension "$flaky" some.ext); }
+check "an extension download that fails once is retried, and the reason is logged" eval 'install_ext 2 && grep -q "some.ext, try 1: Error: socket hang up" "$SANDBOX"/ext-log/*.log'
+check "one that keeps failing is reported after two tries" eval '! install_ext 9 && [ "$(wc -l <"$SANDBOX/tries" | tr -d " ")" = 2 ]'
+ef() { # <installed dotnet-ef version, or none>
+  (source "$SETUP"; have=$1; add_to_path() { :; }
+    dotnet() { case "$1 ${2:-}" in "--version ") echo 10.0.301 ;; "tool list") printf 'Package Id  Version\n'; [ "$have" = none ] || echo "dotnet-ef  $have  dotnet-ef" ;; *) echo "$2 $6" >>"$SANDBOX/ef.log" ;; esac; }
+    : >"$SANDBOX/ef.log"; install_dotnet_ef; cat "$SANDBOX/ef.log") 2>&1
+}
+check "a dotnet-ef newer than the SDK is left alone, without a warning" eval '[ "$(ef 11.0.0 | grep -cE "update|install|Could not")" = 0 ] && ef 11.0.0 | grep -q "dotnet-ef 11.0.0"'
+check "an older or missing dotnet-ef is updated or installed" eval 'ef 9.0.1 | grep -q "^update 10\.\*" && ef none | grep -q "^install 10\.\*"'
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \

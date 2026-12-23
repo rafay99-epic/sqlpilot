@@ -86,13 +86,23 @@ editor_connection_state() { # <editor>
   editor_connection "$settings" check 2>/dev/null || echo unreadable
 }
 
+# Store downloads fail now and then, so it tries twice. The log gets the reason.
+add_extension() { # <editor cli> <extension id>
+  local out try
+  for try in 1 2; do
+    out=$("$1" --install-extension "$2" --force 2>&1) && return 0
+    log_line "$2, try $try: $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
+  done
+  return 1
+}
+
 install_editor_extensions() { # <editor> <app path>
   local name cli
   name=$(editor_name "$1")
   cli=$(editor_cli "$1" "$2")
-  if "$cli" --install-extension ms-mssql.mssql --force >/dev/null 2>&1; then ok "$name: SQL Server extension"
+  if add_extension "$cli" ms-mssql.mssql; then ok "$name: SQL Server extension"
   else warn "Could not install the $name SQL Server extension. Install 'SQL Server (mssql)' from the Extensions view."; fi
-  if "$cli" --install-extension "$(editor_csharp "$1")" --force >/dev/null 2>&1; then ok "$name: C# extension"
+  if add_extension "$cli" "$(editor_csharp "$1")"; then ok "$name: C# extension"
   else warn "Could not install the $name C# extension. Install it from the Extensions view."; fi
 }
 
