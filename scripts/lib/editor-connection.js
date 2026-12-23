@@ -1,4 +1,4 @@
-// SQLPILOT_NAME=.. SQLPILOT_PORT=.. SQLPILOT_PASSWORD=.. osascript -l JavaScript editor-connection.js <settings.json> [check]
+// SQLPILOT_NAME=.. SQLPILOT_PORT=.. SQLPILOT_PASSWORD=.. SQLPILOT_PROFILE=.. osascript -l JavaScript editor-connection.js <settings.json> [check]
 // Prints updated or unchanged; with check, writes nothing and prints current, stale or missing.
 ObjC.import('Foundation')
 
@@ -36,7 +36,7 @@ function run(argv) {
   const env = name => ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey(name)) || ''
   const container = env('SQLPILOT_NAME')
   const profile = {
-    id: `sqlserver-mac-${container}`, groupId: 'ROOT', profileName: 'Local SQL Server',
+    id: `sqlserver-mac-${container}`, groupId: 'ROOT', profileName: env('SQLPILOT_PROFILE') || 'Local SQL Server',
     server: `localhost,${env('SQLPILOT_PORT')}`, authenticationType: 'SqlLogin', user: 'sa',
     password: env('SQLPILOT_PASSWORD'), savePassword: true, database: 'master', encrypt: 'Mandatory',
     trustServerCertificate: true, containerName: container,
@@ -55,7 +55,7 @@ function run(argv) {
   if (isCurrent) return 'unchanged'
   // Back up the original once; later runs must not overwrite it with our own edits.
   if (text.trim() && !fm.fileExistsAtPath(path + '.bak-sqlserver-setup')) $(text).writeToFileAtomicallyEncodingError(path + '.bak-sqlserver-setup', true, $.NSUTF8StringEncoding, null)
-  settings['mssql.connections'] = [...list.filter(c => c.profileName !== profile.profileName), profile]
+  settings['mssql.connections'] = [...list.filter(c => c && c.profileName !== profile.profileName), profile]
   // The extension drops connections whose groupId names no existing group.
   const groups = asList(settings['mssql.connectionGroups'])
   if (!groups.some(g => g.id === 'ROOT')) settings['mssql.connectionGroups'] = [...groups, { name: 'ROOT', id: 'ROOT' }]

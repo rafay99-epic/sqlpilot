@@ -11,9 +11,12 @@ final class ServerModel {
   private(set) var checkedAt: Date?
 
   private var refreshing = false
+  /// Bumped when an action starts, so a status check already in flight
+  /// doesn't overwrite its phase with what was true before it.
+  private var actionCount = 0
   private let script = SetupScript.bundled
   private let passwordFile = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".sqlserver-mac/sa_password")
+    .appendingPathComponent(".sqlserver-mac\(Channel.current.suffix)/sa_password")
 
   var isOn: Bool { phase == .on }
   var canToggle: Bool { phase == .on || phase == .off }
@@ -49,9 +52,10 @@ final class ServerModel {
   func refresh(keepPhase: Bool = false) async {
     refreshing = true
     defer { refreshing = false }
+    let action = actionCount
     for _ in 0..<40 {
       await readStatus()
-      if keepPhase { return }
+      if keepPhase || action != actionCount { return }
       guard report.state == .starting else { return applyState() }
       phase = .starting
       try? await Task.sleep(for: .seconds(3))
@@ -85,6 +89,7 @@ final class ServerModel {
   /// setup.sh is safe to re-run and fixes whatever is missing.
   func setup() async {
     guard !phase.isBusy || phase == .checking else { return }
+    actionCount += 1
     Log.info("Setup or repair started")
     var progress = SetupProgress()
     phase = .installing(progress)
@@ -113,16 +118,17 @@ final class ServerModel {
 
   private static let toolsVersionKey = "toolsUpdatedFor"
 
-  /// Runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
+  /// Stable only: runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
   func upgradeIfUpdated() async {
-    #if !DEBUG
+    guard Channel.current == .stable else { return }
     let defaults = UserDefaults.standard
     guard defaults.string(forKey: Self.toolsVersionKey) != AppVersion.short else { return }
     switch phase {
     case .notInstalled:
       break
     case .on, .off:
-      Log.info("Updating tools for SQLPilot \(AppVersion.short)")
+      actionCount += 1
+      Log.info("Updating tools for \(Channel.current.appName) \(AppVersion.short)")
       phase = .upgrading("")
       let status = await run(.upgrade) { raw in
         guard let line = ScriptLine(raw), ["progress", "detail"].contains(line.kind) else { return }
@@ -134,11 +140,11 @@ final class ServerModel {
       return
     }
     defaults.set(AppVersion.short, forKey: Self.toolsVersionKey)
-    #endif
   }
 
   func start() async {
     guard canToggle else { return }
+    actionCount += 1
     Log.info("Start pressed")
     phase = .starting
     var failure: String?
@@ -156,6 +162,7 @@ final class ServerModel {
 
   func stop() async {
     guard canToggle else { return }
+    actionCount += 1
     Log.info("Stop pressed")
     phase = .stopping
     _ = await run(.stop) { _ in }

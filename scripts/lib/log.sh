@@ -1,10 +1,11 @@
 # shellcheck shell=bash
-# Daily log shared with the app: ~/Library/Logs/SQLPilot/YYYY-MM-DD.log.
+# Daily log shared with the app: ~/Library/Logs/SQLPilot/YYYY-MM-DD.log
+# ("SQLPilot Dev" for the Dev channel).
 # Every step/ok/warn/say/die line lands here too (see lib/ui.sh), so a
 # student's install, start, stop and errors can be read back later.
 # Sourced by setup.sh; defines functions only.
 
-LOG_DIR="$HOME/Library/Logs/SQLPilot"
+LOG_DIR="$HOME/Library/Logs/$APP_NAME"
 LOG_KEEP_DAYS=14
 
 # Appends one timestamped line. Never fails the caller.

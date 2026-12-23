@@ -23,7 +23,7 @@ upgrade_sql_server() {
   if ! docker_up; then say "Docker isn't running, so SQL Server stays on its current version"; return 0; fi
   recover_swap
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || { say "SQL Server isn't set up"; return 0; }
-  PASSWORD=$(cat "$PW_FILE" 2>/dev/null) || { warn "The saved password is missing, so SQL Server wasn't updated."; return 0; }
+  PASSWORD=$(saved_password) || { warn "The saved password is missing, so SQL Server wasn't updated."; return 0; }
   [ "$state" = running ] && was_running=1
 
   say "Checking for a newer SQL Server 2022 (an update is about 1.5 GB)..."
@@ -54,7 +54,7 @@ upgrade_sql_server() {
     docker image rm "$old" >/dev/null 2>&1 || true
     ok "SQL Server updated"
   else
-    { docker logs --tail 20 "$NAME" 2>&1 || true; } | while IFS= read -r line; do log_line "  $line"; done
+    log_container_tail
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker rename "$NAME-previous" "$NAME"
     warn "The newer SQL Server didn't start, so the previous version is back."

@@ -14,11 +14,8 @@ final class Updater {
     let dmg: URL
   }
 
-  #if DEBUG
-  static let isEnabled = false
-  #else
-  static let isEnabled = true
-  #endif
+  /// Dev builds never update; they're whatever the branch is.
+  static let isEnabled = Channel.current == .stable
 
   static let releasesPage = URL(string: "https://github.com/rafay99-epic/sqlpilot/releases/latest")!
   private static let latestRelease = URL(string: "https://api.github.com/repos/rafay99-epic/sqlpilot/releases/latest")!

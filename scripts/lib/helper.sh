@@ -2,13 +2,15 @@
 # The `sqlserver` command and dotnet-ef, for students who use Terminal.
 # Sourced by setup.sh; defines functions only.
 
-# Installs scripts/sqlserver to ~/.sqlserver-mac/bin and puts it on PATH.
+# Installs scripts/sqlserver to ~/.sqlserver-mac/bin and puts it on PATH. Dev
+# gets sqlserver-dev in ~/.sqlserver-mac-dev/bin, so the two never shadow.
 install_helper() {
   mkdir -p "$CONFIG_DIR/bin"
-  sed "s/__NAME__/$NAME/" "$SCRIPT_DIR/sqlserver" >"$CONFIG_DIR/bin/sqlserver"
-  chmod +x "$CONFIG_DIR/bin/sqlserver"
-  add_to_path '.sqlserver-mac/bin'
-  ok "sqlserver helper (type: sqlserver)"
+  sed -e "s/__NAME__/$NAME/" -e "s/__SUFFIX__/$SUFFIX/" -e "s/__DEFAULTS__/$APP_DEFAULTS/" \
+    "$SCRIPT_DIR/sqlserver" >"$CONFIG_DIR/bin/$HELPER"
+  chmod +x "$CONFIG_DIR/bin/$HELPER"
+  add_to_path ".sqlserver-mac$SUFFIX/bin"
+  ok "$HELPER helper (type: $HELPER)"
 }
 
 # Installs the EF Core CLI, or updates it to the newest release for the

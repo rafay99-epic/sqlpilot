@@ -27,7 +27,7 @@ struct MenuBarMenu: View {
       openWindow(id: "main")
       NSApp.activate(ignoringOtherApps: true)
     }
-    Button("Quit SQLPilot") { NSApp.terminate(nil) }
+    Button("Quit \(Channel.current.appName)") { NSApp.terminate(nil) }
       .keyboardShortcut("q")
   }
 }

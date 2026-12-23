@@ -41,6 +41,9 @@ xcodebuild -quiet -project SQLPilot.xcodeproj -scheme SQLPilot -destination "gen
   -configuration Release -archivePath "$ARCHIVE" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$VERSION" archive
 APP="$ARCHIVE/Products/Applications/$APP_NAME.app"
+# Release is the Stable channel (project.yml). Never ship a Dev build to students.
+channel=$(/usr/libexec/PlistBuddy -c 'Print :SQLPilotChannel' "$APP/Contents/Info.plist" 2>/dev/null || true)
+[ "$channel" = stable ] || { echo "Built channel is '$channel', not stable. Check project.yml configs."; exit 1; }
 
 case "$NOTARIZE" in
   xcode)
