@@ -106,7 +106,7 @@ docker update --restart unless-stopped "$NAME" >/dev/null # as SQLPilot 0.4 made
 docker run -d --rm --name "$NAME-other" --platform linux/amd64 --entrypoint sleep mcr.microsoft.com/mssql/server:2022-latest 3600 >/dev/null
 t0=$(now); app stop >"$LOGS/app-stop"; dt=$(echo "$(now) - $t0" | bc)
 check "stop is SQL Server's own clean shutdown, not a kill after a timeout (${dt}s)" eval '[ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" != 137 ] && [ "$(echo "$dt < 20" | bc)" = 1 ]'
-check "stop leaves Docker on for another running container" docker info >/dev/null
+check "stop leaves Docker on for another running container" eval 'docker info >/dev/null 2>&1'
 check "stop turns it off" eval '[ "$(state_of)" = off ] && [ "$(docker inspect -f "{{.State.Running}}" "$NAME")" = false ]'
 t0=$(now); app start >"$LOGS/app-start"; rc=$?; dt=$(echo "$(now) - $t0" | bc)
 check "start turns it back on (${dt}s)" eval "[ $rc = 0 ] && [ \"\$(state_of)\" = on ]"
