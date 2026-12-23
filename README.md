@@ -105,7 +105,7 @@ On the first launch of a new version, the app runs `setup.sh upgrade` once, show
 - dotnet-ef, updated to the newest release for the installed .NET major version
 - the newest SQL Server 2022 image. When it changed, the container moves onto it with the same port, limits and volume, so every database stays. The old container is kept until the new one is ready and comes back if it isn't. The server ends on or off, as it was. If Docker isn't running, SQL Server waits for the next update.
 
-It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also brings the extensions and dotnet-ef up to date.
+It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also installs missing extensions and brings dotnet-ef up to date.
 
 Cursor needs one more thing. Its extension store ships the SQL Server extension with only the Linux build of the database service it connects through, so on a Mac the first connection after every extension update would wait for a 90 MB download, which can stall. Setup downloads the Mac build up front, and SQLPilot checks for it in the background whenever it opens or comes to the front.
 
