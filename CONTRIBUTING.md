@@ -31,13 +31,11 @@ The description becomes the commit body. Open with the problem in a sentence or 
 
 ## Releasing
 
-When `dev` is ready to ship:
+When `dev` is ready to ship, open **Actions > Release > Run workflow**. That's the whole release.
 
-```
-.github/scripts/promote.sh
-```
+It runs `.github/scripts/promote.sh --merge`, which opens `release: SQLPilot 0.N` from a `promote/0.N` branch: one commit on top of `main` whose files are exactly `dev`'s, listing every change since the last release. The PR has auto-merge on, so it squash-merges once CI is green. CI then builds, signs, notarizes and publishes `v0.N` with those notes, and bumps the Homebrew cask. Installed copies see the update on their next check (launch, or every 6 hours) and install it when the student clicks **Update**.
 
-It opens `release: SQLPilot 0.N` from a `promote/0.N` branch: one commit on top of `main` whose files are exactly `dev`'s, listing every change since the last release. Squash and merge it once CI is green. CI then builds, signs, notarizes and publishes `v0.N` with those notes, and bumps the Homebrew cask. Installed copies update themselves within 6 hours.
+To review the release PR before it merges, run `.github/scripts/promote.sh` locally instead; it opens the same PR without auto-merge. The workflow needs the `RELEASE_TOKEN` secret (see the top of [release.yml](.github/workflows/release.yml)) and the repo's **Allow auto-merge** setting.
 
 CI's **Source branch** check fails any PR into `main` that isn't a `promote/*` branch with exactly `dev`'s files, so nothing reaches students without going through `dev` first. If `dev` moves while a release PR is open, the check fails on the next run: close the PR and run `promote.sh` again. Keep the PR description when you squash; it becomes the release notes. A fix students need urgently goes the same way: PR into `dev`, then promote.
 

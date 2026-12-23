@@ -1,0 +1,42 @@
+name: Release
+
+# One button ships dev to students: Actions > Release > Run workflow. It runs
+# .github/scripts/promote.sh --merge, which opens the release PR into main and
+# turns on auto-merge. The PR squash-merges once CI is green, and that merge
+# publishes the release (ci.yml).
+#
+# Needs RELEASE_TOKEN: a fine-grained token on this repo with Contents, Pull
+# requests and Workflows read/write. GITHUB_TOKEN can't stand in: it can't push
+# a commit that changes .github/workflows, and a PR it opens or merges doesn't
+# start other workflows, so CI would never test or publish the release.
+on:
+  workflow_dispatch:
+
+concurrency: release
+
+jobs:
+  promote:
+    name: Promote dev to main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check RELEASE_TOKEN
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::Add the RELEASE_TOKEN secret first (see the top of release.yml)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - name: Open the release PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          # The release commit is made as the token's owner, not a bot.
+          read -r login id < <(gh api user --jq '"\(.login) \(.id)"')
+          git config user.name "$login"
+          git config user.email "$id+$login@users.noreply.github.com"
+          .github/scripts/promote.sh --merge
