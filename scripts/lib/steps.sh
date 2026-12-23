@@ -25,11 +25,11 @@ take_lock() {
   mkdir -p "$CONFIG_DIR"
   chmod 700 "$CONFIG_DIR"
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    # A lock left by a killed run is stale unless its PID is still setup.sh.
-    # After a restart that PID can belong to any other program.
+    # A lock left by a killed run is stale unless its PID is still bash
+    # running setup.sh. After a restart that PID can belong to any program.
     local pid
     pid=$(cat "$LOCK_DIR/pid" 2>/dev/null) || pid=""
-    if [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | grep -q 'setup\.sh'; then
+    if [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | grep -q 'bash .*setup\.sh'; then
       die "Setup is already running in another window."
     fi
   fi

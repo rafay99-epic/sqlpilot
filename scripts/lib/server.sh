@@ -57,10 +57,14 @@ log_container_tail() {
 # Turns the database on: starts Docker if needed, then the container, then
 # waits until SQL Server accepts logins.
 server_start() {
-  [ -f "$PW_FILE" ] || docker_up || die "The database isn't set up yet."
+  [ -f "$PW_FILE" ] || docker_up || die "The database isn't set up yet. If it was, use Repair."
   ensure_docker
   recover_swap
-  PASSWORD=$(saved_password) || die "The database isn't set up yet."
+  PASSWORD=$(saved_password) || die "The database isn't set up yet. If it was, use Repair."
+  if [ ! -f "$PW_FILE" ]; then
+    (umask 077 && mkdir -p "$CONFIG_DIR" && printf '%s' "$PASSWORD" >"$PW_FILE")
+    warn "Recovered the saved password"
+  fi
   say "Starting SQL Server"
   start_container
   for ((i = 0; i < 90; i++)); do

@@ -12,11 +12,10 @@ bounded() { # bounded <seconds> <command...>
   (sleep "$secs" && kill "$pid") >/dev/null 2>&1 &
   watch=$!
   wait "$pid" 2>/dev/null || rc=$?  # no "Terminated" notice
-  if kill "$watch" 2>/dev/null; then
-    wait "$watch" 2>/dev/null || true
-    return "$rc"
-  fi
-  return 124
+  { kill "$watch" && wait "$watch"; } 2>/dev/null || true
+  # 143 is SIGTERM from the watcher, even if it hadn't exited yet.
+  if ((rc == 143)); then return 124; fi
+  return "$rc"
 }
 
 # 0 when Docker answers; 124 when it's running but stuck, else not running.
