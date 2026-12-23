@@ -100,10 +100,15 @@ app() { env HOME="$SANDBOX/home" MSSQL_CONTAINER="$NAME" MSSQL_PORT="$PORT" SQLS
 state_of() { app status | sed -n 's/^state|//p'; }
 check "status says on when the database is running" [ "$(state_of)" = on ]
 check "status lists every part" eval '[ "$(app status | grep -c "^check|")" -ge 9 ]'
-app stop >"$LOGS/app-stop"
+docker update --restart unless-stopped "$NAME" >/dev/null # as SQLPilot 0.4 made it
+t0=$(now); app stop >"$LOGS/app-stop"; dt=$(echo "$(now) - $t0" | bc)
+check "stop is SQL Server's own clean shutdown, not a kill after a timeout (${dt}s)" eval '[ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" != 137 ] && [ "$(echo "$dt < 20" | bc)" = 1 ]'
 check "stop turns it off" eval '[ "$(state_of)" = off ] && [ "$(docker inspect -f "{{.State.Running}}" "$NAME")" = false ]'
 t0=$(now); app start >"$LOGS/app-start"; rc=$?; dt=$(echo "$(now) - $t0" | bc)
 check "start turns it back on (${dt}s)" eval "[ $rc = 0 ] && [ \"\$(state_of)\" = on ]"
+docker update --restart unless-stopped "$NAME" >/dev/null
+setup old-policy MSSQL_MEMORY_MB=2560 MSSQL_CPUS=2
+check "Repair stops an older container from starting with Docker" [ "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$NAME")" = no ]
 setup ui-run MSSQL_MEMORY_MB=2560 MSSQL_CPUS=2 SQLSETUP_UI=1
 check "app-mode setup reports step 6 of 6 and never prints the password" eval "grep -q '^progress|6|6|' '$LOGS/ui-run' && ! grep -q 'Dev-' '$LOGS/ui-run'"
 

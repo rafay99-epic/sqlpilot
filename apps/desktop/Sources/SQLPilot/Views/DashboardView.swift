@@ -84,7 +84,7 @@ struct ConnectSection: View {
             .labelsHidden()
             .fixedSize()
           }
-          Button("Open") { model.openEditor() }
+          Button("Open") { Task { await model.openEditor() } }
             .buttonStyle(.borderedProminent)
             .disabled(!model.canOpenEditor)
         }

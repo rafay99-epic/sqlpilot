@@ -151,6 +151,11 @@ busy_port_docker() {
 port_err=$( (source "$SETUP"; docker() { busy_port_docker "$@"; }; start_container) 2>&1)
 check "SQL Server blocked by a busy port says so, not that the database is missing" eval 'echo "$port_err" | grep -q "Another app is using port 1433"'
 
+(source "$SETUP"; docker() { echo "$*" >>"$SANDBOX/start.log"; }; start_container)
+check "Start stops Docker from starting SQL Server by itself, before starting it" [ "$(cat "$SANDBOX/start.log")" = $'update --restart no sqlserver\nstart sqlserver' ]
+made=$( (source "$SETUP"; PASSWORD=$PW; docker() { echo "$*" >&2; }; create_container 1433 2560m 2) 2>&1)
+check "a new container doesn't start with Docker" eval 'echo "$made" | grep -q -- "--restart no "'
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \

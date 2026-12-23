@@ -10,7 +10,7 @@ SQLPilot is a small Mac app (Apple Silicon or Intel) that gives students a local
 - runs SQL Server 2022 Developer Edition in Docker, sized to the Mac's RAM and CPUs
 - has a switch to start and stop the server, a health check of every part, and one Repair button
 - sets up Microsoft's SQL Server extension in VS Code, Cursor, or both, and opens it connected, on its Object Explorer (like SSMS)
-- lives in the menu bar too, with Start, Stop and Open SQL Editor
+- lives in the menu bar too, with Start, Stop, Open SQL Editor (starts the server first if it's off) and Copy Problem Report
 - keeps a daily log of everything it does, including crashes
 - updates itself: checks GitHub for a new release on launch and every 6 hours, installs it in place (through Homebrew when it came from the cask), then brings the student's tools up to date too
 
@@ -34,7 +34,7 @@ Everything SQLPilot and its setup script do lands in one file per day:
 ~/Library/Logs/SQLPilot/2026-11-25.log
 ```
 
-Launches, installs and repairs, start and stop, state changes, updates, errors with their exit codes, and crashes (uncaught exceptions, fatal signals, and an unclean exit noticed on the next launch). Logs older than 14 days are deleted. In the app: **Help > Show Today's Log**, **Open Logs Folder**, or **Copy Problem Report** (log tail plus health checks, password masked) to send to a teacher. App lines also show in Console.app under `com.syntaxlabtechnology.sqlpilot`.
+Launches, installs and repairs, start and stop, state changes, updates, errors with their exit codes, and crashes (uncaught exceptions, fatal signals, and an unclean exit noticed on the next launch). Logs older than 14 days are deleted. In the app: **Help > Show Today's Log**, **Open Logs Folder**, or **Copy Problem Report** (log tail plus health checks, password masked) to send to a teacher. The menu bar icon's menu has the log and the problem report too. App lines also show in Console.app under `com.syntaxlabtechnology.sqlpilot`.
 
 ## Channels
 

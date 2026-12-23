@@ -32,9 +32,17 @@ ensure_docker() {
   wait_for 180 docker_up || die "Docker didn't start. Open Docker Desktop, wait until it says it's running, then try again."
 }
 
+# Keeps Docker from starting SQL Server when Docker itself starts (after a Mac
+# restart). When it does, the editor's SQL extension sees it running and logs in
+# before SQL Server is ready, which fails. Left stopped, the extension (or Start)
+# starts it and waits until it's ready. Not on-failure: Docker applies that at
+# its own start too. For containers made by SQLPilot 0.4 and older.
+no_autostart() { docker update --restart no "$NAME" >/dev/null 2>&1 || true; }
+
 # docker start, with a reason the student can act on when it fails.
 start_container() {
   local err
+  no_autostart
   err=$(docker start "$NAME" 2>&1 >/dev/null) && return 0
   log_line "docker start: $err"
   case $err in
@@ -87,8 +95,16 @@ server_start() {
 # it); its Resource Saver hands the VM's RAM back once nothing is running.
 server_stop() {
   docker_up || return 0
-  # SQL Server needs more than Docker's default 10 s to shut down cleanly;
-  # without -t it gets killed (exit 137) mid-checkpoint.
-  docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
+  stop_container
   say "Stopped"
+}
+
+# Asks SQL Server to shut down: it saves everything and exits in about a second.
+# It ignores docker stop's signal under Rosetta, so that alone takes the whole
+# timeout and ends in a kill (exit 137). It's the fallback for when SQL Server
+# can't be asked: still starting, a changed sa password, or a long query.
+stop_container() {
+  no_autostart # or an older container's policy starts it again
+  if PASSWORD=$(saved_password); then bounded 30 sql "SHUTDOWN" >/dev/null 2>&1 || true; fi
+  docker stop -t 30 "$NAME" >/dev/null 2>&1 || true
 }

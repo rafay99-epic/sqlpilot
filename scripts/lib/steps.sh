@@ -125,10 +125,11 @@ start_sql_server() {
   elif [ "$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME")" != "$((MEM * 1048576)) $((CPUS * 1000000000))" ]; then
     # SQL Server reads its memory limit at startup, so a change needs a restart.
     docker update "${limits[@]}" "$NAME" >/dev/null || die "Couldn't give SQL Server its new memory and CPU limits."
-    docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
+    stop_container
     start_container
     ok "Applied new limits and restarted"
   elif [ "$state" = running ]; then
+    no_autostart
     ok "Already running"
   else
     start_container
@@ -141,12 +142,13 @@ start_sql_server() {
 }
 
 # Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
+# --restart no: see no_autostart.
 create_container() { # <port> <memory, e.g. 4096m> <cpus>
   docker create --name "$NAME" --platform linux/amd64 \
     -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
     -p "127.0.0.1:$1:1433" -v "$VOLUME:/var/opt/mssql" \
     --memory "$2" --memory-swap "$2" --cpus "$3" \
-    --restart unless-stopped "$IMAGE" >/dev/null
+    --restart no "$IMAGE" >/dev/null
 }
 
 container_port() {
