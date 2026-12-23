@@ -55,7 +55,7 @@ function run(argv) {
   if (isCurrent) return 'unchanged'
   // Back up the original once; later runs must not overwrite it with our own edits.
   if (text.trim() && !fm.fileExistsAtPath(path + '.bak-sqlserver-setup')) $(text).writeToFileAtomicallyEncodingError(path + '.bak-sqlserver-setup', true, $.NSUTF8StringEncoding, null)
-  settings['mssql.connections'] = [...list.filter(c => c.profileName !== profile.profileName), profile]
+  settings['mssql.connections'] = [...list.filter(c => c && c.profileName !== profile.profileName), profile]
   // The extension drops connections whose groupId names no existing group.
   const groups = asList(settings['mssql.connectionGroups'])
   if (!groups.some(g => g.id === 'ROOT')) settings['mssql.connectionGroups'] = [...groups, { name: 'ROOT', id: 'ROOT' }]
