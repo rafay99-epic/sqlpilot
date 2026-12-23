@@ -26,7 +26,7 @@ struct AppCommands: Commands {
         .keyboardShortcut("x", modifiers: [.command, .shift])
         .disabled(!model.isOn)
       Divider()
-      Button("Open SQL Editor") { model.openEditor() }
+      Button("Open SQL Editor") { Task { await model.openEditor() } }
         .keyboardShortcut("o")
         .disabled(!model.canOpenEditor)
       Button("Copy Connection String") { model.copyConnectionString() }

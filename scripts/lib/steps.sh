@@ -125,10 +125,11 @@ start_sql_server() {
   elif [ "$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$NAME")" != "$((MEM * 1048576)) $((CPUS * 1000000000))" ]; then
     # SQL Server reads its memory limit at startup, so a change needs a restart.
     docker update "${limits[@]}" "$NAME" >/dev/null || die "Couldn't give SQL Server its new memory and CPU limits."
-    docker stop -t 60 "$NAME" >/dev/null 2>&1 || true
+    stop_container
     start_container
     ok "Applied new limits and restarted"
   elif [ "$state" = running ]; then
+    no_autostart
     ok "Already running"
   else
     start_container
@@ -141,12 +142,13 @@ start_sql_server() {
 }
 
 # Bound to 127.0.0.1: reachable from this Mac only, not the Wi-Fi.
+# --restart no: see no_autostart.
 create_container() { # <port> <memory, e.g. 4096m> <cpus>
   docker create --name "$NAME" --platform linux/amd64 \
     -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$PASSWORD" \
     -p "127.0.0.1:$1:1433" -v "$VOLUME:/var/opt/mssql" \
     --memory "$2" --memory-swap "$2" --cpus "$3" \
-    --restart unless-stopped "$IMAGE" >/dev/null
+    --restart no "$IMAGE" >/dev/null
 }
 
 container_port() {
@@ -155,7 +157,8 @@ container_port() {
 
 wait_until_ready() {
   say "Waiting for SQL Server to accept logins..."
-  for ((i = 0; i < 90; i++)); do
+  local end=$((SECONDS + 180))
+  while ((SECONDS < end)); do
     if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
       log_container_tail
       die "SQL Server exited. In Docker Desktop, make sure Settings > General > 'Use Rosetta for x86_64/amd64 emulation' is on."
@@ -166,7 +169,7 @@ wait_until_ready() {
       ok "Memory: SQL Server uses up to $(sql 'SELECT physical_memory_kb / 1024 FROM sys.dm_os_sys_info' | head -1) of ${MEM} MB, CPU limit: $CPUS"
       return 0
     fi
-    sleep 2
+    sleep 0.5
   done
   die "SQL Server did not become ready. Check: docker logs $NAME"
 }

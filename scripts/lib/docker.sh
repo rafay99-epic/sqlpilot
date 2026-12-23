@@ -16,8 +16,19 @@ write_docker_settings() { # <vm MB> <cpus>
   plutil -replace ShowInstallScreen -bool false "$DOCKER_SETTINGS"
 }
 
+# Quits Docker Desktop and waits until it's gone (about 12 s). Fails on versions
+# before 4.37, which lack the command. AppleScript's "quit" is no substitute: it
+# can leave Docker half-stopped, hanging every docker command.
+quit_docker_desktop() {
+  local rc=0
+  bounded 45 docker desktop stop >/dev/null 2>&1 || rc=$?
+  # Force only a quit that hangs: a forced stop can damage container logs.
+  if ((rc == 124)); then rc=0; bounded 20 docker desktop stop --force >/dev/null 2>&1 || rc=$?; fi
+  return "$rc"
+}
+
 restart_docker_desktop_with() { # <vm MB> <cpus>
-  osascript -e 'quit app "Docker"' >/dev/null 2>&1 || true
+  quit_docker_desktop || osascript -e 'quit app "Docker"' >/dev/null 2>&1 || true
   wait_for 60 docker_down || die "Docker Desktop did not quit. Quit it from the menu bar and run this again."
   sleep 3
   write_docker_settings "$1" "$2"

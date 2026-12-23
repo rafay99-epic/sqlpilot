@@ -151,6 +151,62 @@ busy_port_docker() {
 port_err=$( (source "$SETUP"; docker() { busy_port_docker "$@"; }; start_container) 2>&1)
 check "SQL Server blocked by a busy port says so, not that the database is missing" eval 'echo "$port_err" | grep -q "Another app is using port 1433"'
 
+(source "$SETUP"; docker() { echo "$*" >>"$SANDBOX/start.log"; }; start_container)
+check "Start stops Docker from starting SQL Server by itself, before starting it" [ "$(cat "$SANDBOX/start.log")" = $'update --restart no sqlserver\nstart sqlserver' ]
+made=$( (source "$SETUP"; PASSWORD=$PW; docker() { echo "$*" >&2; }; create_container 1433 2560m 2) 2>&1)
+check "a new container doesn't start with Docker" eval 'echo "$made" | grep -q -- "--restart no "'
+
+quit_docker() { # <running container ids>
+  (source "$SETUP"; docker_up() { :; }; saved_password() { return 1; }
+    docker() { case "$1" in ps) [ -z "$others" ] || echo "$others" ;; *) echo "$*" >>"$SANDBOX/stop.log" ;; esac; }
+    others=$1; : >"$SANDBOX/stop.log"; server_stop >/dev/null)
+  grep -q "^desktop stop" "$SANDBOX/stop.log"
+}
+check "Stop quits Docker too" quit_docker ""
+check "Stop leaves Docker on while other containers run" eval '! quit_docker abc123'
+old_docker=$( (source "$SETUP"; docker_up() { :; }; saved_password() { return 1; }; osascript() { echo "osascript $*"; }
+  docker() { [ "$1" != desktop ]; }; server_stop) 2>&1)
+check "Stop leaves a Docker without the desktop command on, and says so" eval 'echo "$old_docker" | grep -q "Docker stays on" && ! echo "$old_docker" | grep -q osascript'
+mkdir -p "$SANDBOX/up/.vscode/extensions/ms-mssql.mssql-1.0" "$SANDBOX/up/.vscode/extensions/ms-dotnettools.csdevkit-1.0" "$SANDBOX/up/.cursor/extensions/ms-mssql.mssql-1.0-universal"
+echo '{"ms-mssql.mssql-1.0-universal":true}' >"$SANDBOX/up/.cursor/extensions/.obsolete"
+installs=$( (source "$SETUP"; HOME="$SANDBOX/up"; editor_cli() { echo "cli_$1"; }
+  cli_vscode() { echo "vscode $2" >&3; }; cli_cursor() { echo "cursor $2" >&3; }
+  for e in vscode cursor; do install_editor_extensions "$e" /app; done) 3>&1 >/dev/null 2>&1 | tr '\n' ',')
+check "only missing extensions are installed; one that was uninstalled counts as missing" [ "$installs" = "cursor ms-mssql.mssql,cursor anysphere.csharp," ]
+
+# Cursor's store ships only the Linux database service; VS Code's ships a portable one plus the runtime for it.
+service="$SANDBOX/svc"
+svc_dir() { echo "$service/.$1/extensions/ms-mssql.mssql-1.48.1/sqltoolsservice/6.0.1.1"; }
+mkdir -p "$(svc_dir cursor)/Linux" "$(svc_dir vscode)/Portable" "$service/.vscode/extensions/ms-dotnettools.vscode-dotnet-runtime-3.2.0" "$service/tar"
+touch "$(svc_dir vscode)/Portable/MicrosoftSqlToolsServiceLayer.dll"
+touch "$service/tar/MicrosoftSqlToolsServiceLayer"; chmod +x "$service/tar/MicrosoftSqlToolsServiceLayer"
+tar -czf "$service/ok.tar.gz" -C "$service/tar" .
+prepare() { # <file curl "downloads", or none to fail>
+  (source "$SETUP"; HOME=$service; installed_editors() { echo "vscode cursor"; }
+    curl() { echo x >>"$service/downloads"; [ "$1" ] && while [ "$1" != -o ]; do shift; done; [ "$fake" != none ] && cp "$fake" "$2"; }
+    fake=$1; prepare_editors) >/dev/null 2>&1
+}
+prepare none
+check "a failed download leaves no half-installed database service" eval '[ "$(ls -A "$(svc_dir cursor)")" = Linux ]'
+(source "$SETUP"; UI=1 HOME=$service; installed_editors() { echo cursor; }
+  curl() { while [ "$1" != -o ]; do shift; done; sleep 1; cp "$service/ok.tar.gz" "$2"; }; prepare_editors) 2>/dev/null | head -1 >/dev/null
+check "quitting the app during that download leaves nothing behind" eval '[ -z "$(ls -A "$(svc_dir cursor)" | grep sqlpilot)" ]'
+rm -rf "$(svc_dir cursor)/OSX"; : >"$service/downloads"; prepare "$service/ok.tar.gz"; prepare "$service/ok.tar.gz"
+check "Cursor gets the Mac database service once; VS Code already has one" eval '[ -x "$(svc_dir cursor)/OSX/MicrosoftSqlToolsServiceLayer" ] && [ "$(ls -A "$(svc_dir cursor)" | tr "\n" " ")" = "Linux OSX " ] && [ "$(wc -l <"$service/downloads" | tr -d " ")" = 1 ] && [ "$(ls "$(svc_dir vscode)")" = Portable ]'
+
+flaky="$SANDBOX/flaky-cli"
+printf '#!/bin/bash\necho x >>"%s"; [ "$(wc -l <"%s")" -ge "$OK_ON" ] || { echo "Error: socket hang up"; exit 1; }\n' "$SANDBOX/tries" "$SANDBOX/tries" >"$flaky"; chmod +x "$flaky"
+install_ext() { rm -f "$SANDBOX/tries"; (source "$SETUP"; LOG_DIR="$SANDBOX/ext-log"; OK_ON=$1 add_extension cursor "$flaky" some.ext); }
+check "an extension download that fails once is retried, and the reason is logged" eval 'install_ext 2 && grep -q "some.ext, try 1: Error: socket hang up" "$SANDBOX"/ext-log/*.log'
+check "one that keeps failing is reported after two tries" eval '! install_ext 9 && [ "$(wc -l <"$SANDBOX/tries" | tr -d " ")" = 2 ]'
+ef() { # <installed dotnet-ef version, or none>
+  (source "$SETUP"; have=$1; add_to_path() { :; }
+    dotnet() { case "$1 ${2:-}" in "--version ") echo 10.0.301 ;; "tool list") printf 'Package Id  Version\n'; [ "$have" = none ] || echo "dotnet-ef  $have  dotnet-ef" ;; *) echo "$2 $6" >>"$SANDBOX/ef.log" ;; esac; }
+    : >"$SANDBOX/ef.log"; install_dotnet_ef; cat "$SANDBOX/ef.log") 2>&1
+}
+check "a dotnet-ef newer than the SDK is left alone, without a warning" eval '[ "$(ef 11.0.0 | grep -cE "update|install|Could not")" = 0 ] && ef 11.0.0 | grep -q "dotnet-ef 11.0.0"'
+check "an older or missing dotnet-ef is updated or installed" eval 'ef 9.0.1 | grep -q "^update 10\.\*" && ef none | grep -q "^install 10\.\*"'
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \
