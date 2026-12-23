@@ -34,6 +34,8 @@ editor_extensions() { # <editor>
   case $1 in vscode) echo "$HOME/.vscode/extensions" ;; cursor) echo "$HOME/.cursor/extensions" ;; esac
 }
 
+has_extension() { ls -d "$(editor_extensions "$1")/$2"-* >/dev/null 2>&1; } # <editor> <extension id>
+
 editor_csharp() { # <editor>
   case $1 in vscode) echo ms-dotnettools.csdevkit ;; cursor) echo anysphere.csharp ;; esac
 }

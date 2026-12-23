@@ -8,7 +8,13 @@ run_upgrade() {
   local editors="" editor app
   [ -n "${SQLSETUP_SKIP_APPS:-}" ] || editors=$(installed_editors)
   for editor in $editors; do
-    app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
+    # Editors update their own extensions, so only a missing one is worth the
+    # download: Start is disabled while this runs.
+    if has_extension "$editor" ms-mssql.mssql && has_extension "$editor" "$(editor_csharp "$editor")"; then
+      ok "$(editor_name "$editor"): extensions installed"
+    else
+      app=$(editor_app "$editor") && install_editor_extensions "$editor" "$app"
+    fi
   done
   [ -n "$editors" ] || say "No SQL editor installed"
   step "Updating command-line tools"

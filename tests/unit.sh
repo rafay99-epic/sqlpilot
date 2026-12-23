@@ -156,6 +156,23 @@ check "Start stops Docker from starting SQL Server by itself, before starting it
 made=$( (source "$SETUP"; PASSWORD=$PW; docker() { echo "$*" >&2; }; create_container 1433 2560m 2) 2>&1)
 check "a new container doesn't start with Docker" eval 'echo "$made" | grep -q -- "--restart no "'
 
+quit_docker() { # <running container ids>
+  (source "$SETUP"; docker_up() { :; }; saved_password() { return 1; }
+    docker() { case "$1" in ps) [ -z "$others" ] || echo "$others" ;; *) echo "$*" >>"$SANDBOX/stop.log" ;; esac; }
+    others=$1; : >"$SANDBOX/stop.log"; server_stop >/dev/null)
+  grep -q "^desktop stop" "$SANDBOX/stop.log"
+}
+check "Stop quits Docker too" quit_docker ""
+check "Stop leaves Docker on while other containers run" eval '! quit_docker abc123'
+old_docker=$( (source "$SETUP"; docker_up() { :; }; saved_password() { return 1; }; osascript() { echo "osascript $*"; }
+  docker() { [ "$1" != desktop ]; }; server_stop) 2>&1)
+check "Stop leaves a Docker without the desktop command on, and says so" eval 'echo "$old_docker" | grep -q "Docker stays on" && ! echo "$old_docker" | grep -q osascript'
+up_to_date=$( (source "$SETUP"; HOME="$SANDBOX/up"; mkdir -p "$HOME/.vscode/extensions/ms-mssql.mssql-1.0" "$HOME/.vscode/extensions/ms-dotnettools.csdevkit-1.0"
+  installed_editors() { echo "vscode cursor"; }; editor_app() { echo "/$1"; }; install_editor_extensions() { echo "installs $1"; }
+  take_lock() { :; }; install_helper() { :; }; install_dotnet_ef() { :; }; upgrade_sql_server() { :; }
+  run_upgrade) | grep installs)
+check "an app update downloads only the editor extensions that are missing" [ "$up_to_date" = "installs cursor" ]
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \

@@ -26,8 +26,10 @@ case "${1:-help}" in
     echo "Started. SQL Server takes about 20 seconds to accept logins." ;;
   stop)     # SQL Server's own shutdown takes a second; docker stop alone waits out its timeout.
     docker update --restart no "$NAME" >/dev/null 2>&1 || true
-    sqlcmd -Q "SHUTDOWN" >/dev/null 2>&1 || true
-    docker stop -t 30 "$NAME" >/dev/null && echo "Stopped. RAM is free again." ;;
+    sqlcmd -t 30 -Q "SHUTDOWN" >/dev/null 2>&1 || true
+    docker stop -t 30 "$NAME" >/dev/null
+    if [ -z "$(docker ps -q)" ]; then docker desktop stop >/dev/null 2>&1 || true; fi
+    echo "Stopped. RAM is free again." ;;
   status)   docker ps -a --filter "name=^/$NAME$" --format '{{.Names}}: {{.Status}}' ;;
   info)     cat "$DIR/connection.txt" ;;
   password) pw | pbcopy; echo "Password copied to the clipboard." ;;

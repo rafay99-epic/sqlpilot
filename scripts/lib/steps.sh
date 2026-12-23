@@ -157,7 +157,8 @@ container_port() {
 
 wait_until_ready() {
   say "Waiting for SQL Server to accept logins..."
-  for ((i = 0; i < 90; i++)); do
+  local end=$((SECONDS + 180))
+  while ((SECONDS < end)); do
     if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
       log_container_tail
       die "SQL Server exited. In Docker Desktop, make sure Settings > General > 'Use Rosetta for x86_64/amd64 emulation' is on."
@@ -168,7 +169,7 @@ wait_until_ready() {
       ok "Memory: SQL Server uses up to $(sql 'SELECT physical_memory_kb / 1024 FROM sys.dm_os_sys_info' | head -1) of ${MEM} MB, CPU limit: $CPUS"
       return 0
     fi
-    sleep 2
+    sleep 0.5
   done
   die "SQL Server did not become ready. Check: docker logs $NAME"
 }
