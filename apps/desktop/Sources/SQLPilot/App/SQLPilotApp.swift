@@ -26,10 +26,14 @@ struct SQLPilotApp: App {
           updater.startChecking()
           await model.refreshIfIdle()
           await model.upgradeIfUpdated()
+          await model.prepareEditors()
         }
         // Re-check whenever the student comes back to the app.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-          Task { await model.refreshIfIdle() }
+          Task {
+            await model.refreshIfIdle()
+            await model.prepareEditors()
+          }
         }
     }
     .windowStyle(.hiddenTitleBar)

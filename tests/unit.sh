@@ -173,6 +173,26 @@ up_to_date=$( (source "$SETUP"; HOME="$SANDBOX/up"; mkdir -p "$HOME/.vscode/exte
   run_upgrade) | grep installs)
 check "an app update downloads only the editor extensions that are missing" [ "$up_to_date" = "installs cursor" ]
 
+# Cursor's store ships only the Linux database service; VS Code's ships a portable one plus the runtime for it.
+service="$SANDBOX/svc"
+svc_dir() { echo "$service/.$1/extensions/ms-mssql.mssql-1.48.1/sqltoolsservice/6.0.1.1"; }
+mkdir -p "$(svc_dir cursor)/Linux" "$(svc_dir vscode)/Portable" "$service/.vscode/extensions/ms-dotnettools.vscode-dotnet-runtime-3.2.0" "$service/tar"
+touch "$(svc_dir vscode)/Portable/MicrosoftSqlToolsServiceLayer.dll"
+touch "$service/tar/MicrosoftSqlToolsServiceLayer"; chmod +x "$service/tar/MicrosoftSqlToolsServiceLayer"
+tar -czf "$service/ok.tar.gz" -C "$service/tar" .
+prepare() { # <file curl "downloads", or none to fail>
+  (source "$SETUP"; HOME=$service; installed_editors() { echo "vscode cursor"; }
+    curl() { echo x >>"$service/downloads"; [ "$1" ] && while [ "$1" != -o ]; do shift; done; [ "$fake" != none ] && cp "$fake" "$2"; }
+    fake=$1; prepare_editors) >/dev/null 2>&1
+}
+prepare none
+check "a failed download leaves no half-installed database service" eval '[ "$(ls -A "$(svc_dir cursor)")" = Linux ]'
+(source "$SETUP"; UI=1 HOME=$service; installed_editors() { echo cursor; }
+  curl() { while [ "$1" != -o ]; do shift; done; sleep 1; cp "$service/ok.tar.gz" "$2"; }; prepare_editors) 2>/dev/null | head -1 >/dev/null
+check "quitting the app during that download leaves nothing behind" eval '[ -z "$(ls -A "$(svc_dir cursor)" | grep sqlpilot)" ]'
+rm -rf "$(svc_dir cursor)/OSX"; : >"$service/downloads"; prepare "$service/ok.tar.gz"; prepare "$service/ok.tar.gz"
+check "Cursor gets the Mac database service once; VS Code already has one" eval '[ -x "$(svc_dir cursor)/OSX/MicrosoftSqlToolsServiceLayer" ] && [ "$(ls -A "$(svc_dir cursor)" | tr "\n" " ")" = "Linux OSX " ] && [ "$(wc -l <"$service/downloads" | tr -d " ")" = 1 ] && [ "$(ls "$(svc_dir vscode)")" = Portable ]'
+
 echo "Dev channel"
 dev=$( (export SQLPILOT_CHANNEL=dev; source "$SETUP"; echo "$NAME $PORT $CONFIG_DIR|$LOG_DIR|$HELPER|$PROFILE|$APP_DEFAULTS") )
 check "Dev gets its own container, port, config, logs, helper, editor profile and defaults" \
