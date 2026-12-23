@@ -19,24 +19,39 @@ targets:
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: SQLPilot
+        CFBundleName: $(APP_NAME)
+        CFBundleDisplayName: $(APP_NAME)
+        SQLPilotChannel: $(SQLPILOT_CHANNEL)
         CFBundleIconFile: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: © 2026 Syntax Lab Technology
+    # Two channels, by build configuration (Channel.swift reads DEBUG):
+    #   Release  Stable, "SQLPilot", what make-dmg.sh and CI ship
+    #   Debug    Dev, "SQLPilot Dev", for dev.sh and Xcode; installs next to
+    #            Stable with its own bundle id and never updates
     settings:
-      PRODUCT_NAME: SQLPilot
-      PRODUCT_BUNDLE_IDENTIFIER: com.syntaxlabtechnology.sqlpilot
-      # Real values come from dev.sh / make-dmg.sh: 0.<commit count>, like Vitals.
-      MARKETING_VERSION: "0.0"
-      CURRENT_PROJECT_VERSION: "0.0"
-      SWIFT_VERSION: "5.0"
-      DEVELOPMENT_TEAM: MGH5K382YN
-      CODE_SIGN_STYLE: Manual
-      CODE_SIGN_IDENTITY: Developer ID Application
-      ENABLE_HARDENED_RUNTIME: YES
-      OTHER_CODE_SIGN_FLAGS: --timestamp
+      base:
+        PRODUCT_NAME: SQLPilot
+        # Real values come from dev.sh / make-dmg.sh: 0.<commit count>, like Vitals.
+        MARKETING_VERSION: "0.0"
+        CURRENT_PROJECT_VERSION: "0.0"
+        SWIFT_VERSION: "5.0"
+        DEVELOPMENT_TEAM: MGH5K382YN
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Developer ID Application
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: --timestamp
+      configs:
+        Debug:
+          APP_NAME: SQLPilot Dev
+          SQLPILOT_CHANNEL: dev
+          PRODUCT_BUNDLE_IDENTIFIER: com.syntaxlabtechnology.sqlpilot.dev
+        Release:
+          APP_NAME: SQLPilot
+          SQLPILOT_CHANNEL: stable
+          PRODUCT_BUNDLE_IDENTIFIER: com.syntaxlabtechnology.sqlpilot
     scheme:
       testTargets: [SQLPilotTests]
   SQLPilotTests:

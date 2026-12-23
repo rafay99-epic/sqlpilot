@@ -172,7 +172,7 @@ setup_tools() {
   done
 }
 
-# Writes ~/.sqlserver-mac/connection.txt; in Terminal also prints a summary
+# Writes $CONFIG_DIR/connection.txt; in Terminal also prints a summary
 # and opens the SQL editor. The app shows its own screen instead.
 finish() {
   local conn="Server=localhost,$PORT;Database=YourDb;User Id=sa;Password=$PASSWORD;TrustServerCertificate=True;"
@@ -186,10 +186,10 @@ $conn
 
 Limits: ${MEM} MB RAM, $CPUS CPUs (re-run setup with MSSQL_MEMORY_MB / MSSQL_CPUS to change)
 
-SQL editor (SSMS-style Object Explorer): run "sqlserver ui", or click the SQL
-Server icon in the VS Code or Cursor sidebar > "Local SQL Server".
+SQL editor (SSMS-style Object Explorer): run "$HELPER ui", or click the SQL
+Server icon in the VS Code or Cursor sidebar > "$PROFILE".
 
-Helper (new Terminal windows): sqlserver help
+Helper (new Terminal windows): $HELPER help
 EOF
   chmod 600 "$CONFIG_DIR/connection.txt"
 
@@ -206,18 +206,18 @@ EOF
     Your SQL editor is opening, connected, on the Object Explorer (like SSMS):
       Databases, Security, Server Objects in the tree on the left
       Right-click the server > New Query, type SQL, click Run
-      Later, reopen it with: sqlserver ui
+      Later, reopen it with: $HELPER ui
 
     Professor shared a file? In a new Terminal window:
-      sqlserver restore ~/Downloads/SchoolDb.bak
-      sqlserver run ~/Downloads/script.sql
+      $HELPER restore ~/Downloads/SchoolDb.bak
+      $HELPER run ~/Downloads/script.sql
 
     For your ASP.NET app (keeps the password out of git):
       dotnet user-secrets init
       dotnet user-secrets set "ConnectionStrings:DefaultConnection" "$conn"
       dotnet ef database update
 
-    Saved to ~/.sqlserver-mac/connection.txt. Not using it? sqlserver stop
+    Saved to $CONFIG_DIR/connection.txt. Not using it? $HELPER stop
 EOF
   local editor
   if [ -t 0 ] && [ -z "${SQLSETUP_SKIP_APPS:-}" ] && editor=$(preferred_editor); then open "$editor://ms-mssql.mssql/connect?server=localhost%2C$PORT&database=master&user=sa&authenticationType=SqlLogin" || true; fi

@@ -13,7 +13,7 @@ final class ServerModel {
   private var refreshing = false
   private let script = SetupScript.bundled
   private let passwordFile = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".sqlserver-mac/sa_password")
+    .appendingPathComponent(".sqlserver-mac\(Channel.current.suffix)/sa_password")
 
   var isOn: Bool { phase == .on }
   var canToggle: Bool { phase == .on || phase == .off }
@@ -113,16 +113,16 @@ final class ServerModel {
 
   private static let toolsVersionKey = "toolsUpdatedFor"
 
-  /// Runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
+  /// Stable only: runs `setup.sh upgrade` once per new version; retried next launch until it succeeds.
   func upgradeIfUpdated() async {
-    #if !DEBUG
+    guard Channel.current == .stable else { return }
     let defaults = UserDefaults.standard
     guard defaults.string(forKey: Self.toolsVersionKey) != AppVersion.short else { return }
     switch phase {
     case .notInstalled:
       break
     case .on, .off:
-      Log.info("Updating tools for SQLPilot \(AppVersion.short)")
+      Log.info("Updating tools for \(Channel.current.appName) \(AppVersion.short)")
       phase = .upgrading("")
       let status = await run(.upgrade) { raw in
         guard let line = ScriptLine(raw), ["progress", "detail"].contains(line.kind) else { return }
@@ -134,7 +134,6 @@ final class ServerModel {
       return
     }
     defaults.set(AppVersion.short, forKey: Self.toolsVersionKey)
-    #endif
   }
 
   func start() async {
