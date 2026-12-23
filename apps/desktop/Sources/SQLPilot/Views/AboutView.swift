@@ -8,7 +8,7 @@ struct AboutView: View {
     VStack(spacing: 14) {
       AppIcon(size: 88)
       VStack(spacing: 3) {
-        Text("SQLPilot").font(.title2.weight(.semibold))
+        Text(Channel.current.appName).font(.title2.weight(.semibold))
         Text("Version \(AppVersion.display)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
         Text("A local SQL Server for class, on any Mac.").font(.caption).foregroundStyle(.secondary)
       }

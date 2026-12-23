@@ -32,7 +32,7 @@ fi
 if ! installed; then
   work=$(mktemp -d)
   rm -rf "$app.new"
-  if logged curl -fsSL --retry 3 -o "$work/SQLPilot.dmg" "$url" \
+  if logged curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60 -o "$work/SQLPilot.dmg" "$url" \
     && logged hdiutil attach -quiet -nobrowse -noautoopen -readonly -mountpoint "$work/mnt" "$work/SQLPilot.dmg"; then
     # The copy is what gets verified and installed.
     if [ "$(version_of "$work/mnt/SQLPilot.app")" != "$version" ]; then

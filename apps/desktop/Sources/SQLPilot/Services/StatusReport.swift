@@ -12,7 +12,7 @@ struct StatusReport: Equatable {
   /// A problem that doesn't stop the database, e.g. the editor isn't connected.
   var minor: String?
   var editors: [Editor] = []
-  var port = "1433"
+  var port = Channel.current.port
 
   init() {}
 

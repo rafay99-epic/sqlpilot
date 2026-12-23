@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# VS Code and Cursor: SQL Server extension plus one shared "Local SQL Server" profile.
+# VS Code and Cursor: SQL Server extension plus one shared "Local SQL Server"
+# profile ($PROFILE, see setup.sh).
 
 EDITORS="vscode cursor"
-APP_DEFAULTS=com.syntaxlabtechnology.sqlpilot
 
 editor_name() { case $1 in vscode) echo "VS Code" ;; cursor) echo "Cursor" ;; esac; }
 
@@ -67,7 +67,7 @@ preferred_editor() {
 
 # Connection details go through the environment, so the password stays out of ps.
 editor_connection() { # <settings.json> [check]
-  SQLPILOT_NAME=$NAME SQLPILOT_PORT=$PORT SQLPILOT_PASSWORD=$PASSWORD \
+  SQLPILOT_NAME=$NAME SQLPILOT_PORT=$PORT SQLPILOT_PASSWORD=$PASSWORD SQLPILOT_PROFILE=$PROFILE \
     osascript -l JavaScript "$SCRIPT_DIR/lib/editor-connection.js" "$@"
 }
 
@@ -96,6 +96,6 @@ install_editor_extensions() { # <editor> <app path>
 
 setup_editor() { # <editor> <app path>
   install_editor_extensions "$1" "$2"
-  if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$(editor_name "$1"): saved connection \"Local SQL Server\""
+  if [ -n "$(add_editor_connection "$(editor_settings "$1")" 2>/dev/null)" ]; then ok "$(editor_name "$1"): saved connection \"$PROFILE\""
   else warn "Could not add the $(editor_name "$1") connection; add it by hand with the details below."; fi
 }

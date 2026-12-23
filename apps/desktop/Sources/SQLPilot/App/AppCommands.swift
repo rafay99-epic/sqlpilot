@@ -10,7 +10,7 @@ struct AppCommands: Commands {
 
   var body: some Commands {
     CommandGroup(replacing: .appInfo) {
-      Button("About SQLPilot") { openWindow(id: "about") }
+      Button("About \(Channel.current.appName)") { openWindow(id: "about") }
       Button("Check for Updates…") {
         Task { await updater.checkAndReport(canInstall: !model.phase.isBusy) }
       }

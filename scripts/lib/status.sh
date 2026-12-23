@@ -16,9 +16,13 @@ status_report() {
     else emit_check rosetta bad "Rosetta 2" "missing"; issues+=("Rosetta isn't installed."); fi
   fi
 
-  if docker_up; then
+  local docker_rc=0
+  docker_up || docker_rc=$?
+  if ((docker_rc == 0)); then
     docker_ok=1
     emit_check docker ok "Docker" "running"
+  elif ((docker_rc == 124)); then
+    emit_check docker bad "Docker" "not responding"; issues+=("$DOCKER_STUCK")
   elif [ -d "$DOCKER_APP" ] || command -v colima >/dev/null; then
     emit_check docker off "Docker" "not running"
   else
@@ -30,7 +34,7 @@ status_report() {
   fi
   case "$container" in
     running)
-      PASSWORD=$(cat "$PW_FILE" 2>/dev/null || true)
+      PASSWORD=$(saved_password) || PASSWORD=""
       local version
       if [ -n "$PASSWORD" ] && version=$(sql "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar)" 2>/dev/null | head -1); then
         emit_check server ok "SQL Server" "$version"
@@ -57,7 +61,9 @@ status_report() {
   else emit_check ef bad "dotnet-ef" "missing"; minor+=("dotnet-ef isn't installed."); fi
   [ -n "$port" ] || port=$(sed -n 's/^Server: *localhost,//p' "$CONFIG_DIR/connection.txt" 2>/dev/null) || port=""
   PORT=${port:-$PORT}
-  PASSWORD=$(cat "$PW_FILE" 2>/dev/null || true)
+  # Only ask a Docker that answered, so a stuck one costs one timeout, not two.
+  if ((docker_ok)); then PASSWORD=$(saved_password) || PASSWORD=""; else PASSWORD=$(cat "$PW_FILE" 2>/dev/null) || PASSWORD=""; fi
+  if [ ! -f "$PW_FILE" ] && [ -n "$PASSWORD" ]; then minor+=("The saved password is missing.") ; fi
   local editors editor name
   editors=$(installed_editors)
   for editor in $editors; do
@@ -74,8 +80,8 @@ status_report() {
     esac
   done
   if [ -z "$editors" ]; then emit_check editor bad "SQL editor" "missing"; minor+=("The SQL editor isn't installed."); fi
-  if [ -x "$CONFIG_DIR/bin/sqlserver" ]; then emit_check helper ok "sqlserver command" "installed"
-  else emit_check helper bad "sqlserver command" "missing"; minor+=("The sqlserver command is missing."); fi
+  if [ -x "$CONFIG_DIR/bin/$HELPER" ]; then emit_check helper ok "$HELPER command" "installed"
+  else emit_check helper bad "$HELPER command" "missing"; minor+=("The $HELPER command is missing."); fi
 
   if [ ! -f "$PW_FILE" ] && { [ "$container" = missing ] || [ "$container" = unknown ]; }; then state=notinstalled
   elif ((${#issues[@]})); then state=broken
