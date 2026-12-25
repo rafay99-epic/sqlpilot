@@ -14,6 +14,8 @@
 #                      first connection
 #   setup.sh upgrade   after an app update: missing extensions, newest dotnet-ef and
 #                      SQL Server 2022 image, databases kept
+#   setup.sh databases, backup, restore, run, sample
+#                      the app's Databases tab, see lib/databases.sh
 #
 # Overrides: MSSQL_SA_PASSWORD, MSSQL_PORT, MSSQL_CONTAINER, MSSQL_IMAGE,
 #            MSSQL_MEMORY_MB, MSSQL_CPUS (integer), SQLSETUP_SKIP_APPS=1,
@@ -89,6 +91,9 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     stop)   log_begin stop; server_stop ;;
     editors) LOG_TAG=editors; prepare_editors ;;
     upgrade) log_begin upgrade; run_upgrade ;;
-    *) echo "usage: setup.sh [setup|status|start|stop|editors|upgrade]" >&2; exit 2 ;;
+    databases) LOG_TAG=databases; docker() { bounded 20 command docker "$@"; }; list_databases ;;
+    backup | restore | run) log_begin "$1"; take_lock; helper_job "$@" ;;
+    sample) log_begin sample; take_lock; add_sample ;;
+    *) echo "usage: setup.sh [setup|status|start|stop|editors|upgrade|databases|backup|restore|run|sample]" >&2; exit 2 ;;
   esac
 fi

@@ -28,6 +28,7 @@ log_begin() { # <command>
 on_exit() {
   local rc=$?
   if [ -n "${STOP_WHEN_DONE:-}" ]; then server_stop || true; fi
+  if [ -n "${SAMPLE_TMP:-}" ]; then rm -rf "$SAMPLE_TMP"; fi
   if [ -n "${LOCK_HELD:-}" ]; then rm -rf "$LOCK_DIR"; fi
   log_line "exit $rc"
 }

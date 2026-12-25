@@ -15,7 +15,7 @@ const faqs = [
   },
   {
     q: "Can I open my professor's .bak or .sql files?",
-    a: "Yes. In Terminal, run sqlserver restore with the .bak file, or sqlserver run with the .sql file. Backups made on Windows work.",
+    a: "Yes. Drop the file onto SQLPilot. Backups made on Windows work.",
   },
   {
     q: "Something broke. What do I do?",

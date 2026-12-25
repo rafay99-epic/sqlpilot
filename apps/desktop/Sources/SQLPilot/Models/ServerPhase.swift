@@ -8,12 +8,14 @@ enum ServerPhase: Equatable {
   case off
   case starting
   case on
+  /// On, and backing up, restoring or running a script.
+  case working(String)
   case stopping
   case broken(String)
 
   var isBusy: Bool {
     switch self {
-    case .checking, .installing, .upgrading, .starting, .stopping: true
+    case .checking, .installing, .upgrading, .starting, .stopping, .working: true
     default: false
     }
   }

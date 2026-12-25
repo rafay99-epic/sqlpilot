@@ -30,6 +30,7 @@ extension ServerPhase {
     case .off: "Stopped"
     case .starting: "Starting…"
     case .on: "Running"
+    case let .working(title): title
     case .stopping: "Stopping…"
     case .broken: "Needs repair"
     }
@@ -38,7 +39,7 @@ extension ServerPhase {
   var tint: Color {
     switch self {
     case .on: .green
-    case .starting, .stopping, .installing, .upgrading: .orange
+    case .starting, .stopping, .installing, .upgrading, .working: .orange
     case .broken: .red
     default: .secondary
     }

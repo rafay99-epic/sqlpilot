@@ -132,6 +132,54 @@ check "sqlserver restore leaves an existing database alone, and says so" eval "[
 helper restore "$SANDBOX/ClassDb.bak" --replace </dev/null >"$LOGS/helper-restore3" 2>&1; rc=$?
 check "sqlserver restore --replace replaces it" eval "[ $rc = 0 ] && [ \"\$(students)\" = 2 ]"
 
+echo "Databases tab: list, backup, restore, scripts"
+listed() { app databases | grep -F "|$1"; }
+class_backup="$SANDBOX/my backups/Class Db.bak"; mkdir -p "$SANDBOX/my backups"
+check "databases lists the student's own, with no backup yet" eval 'listed "ONLINE|ClassDb" | grep -qE "^database\|[0-9]+\|\|ONLINE\|ClassDb$" && [ -z "$(listed "|master")" ]'
+app backup ClassDb "$class_backup" >"$LOGS/backup"; rc=$?
+backed_up=$(listed "ONLINE|ClassDb" | cut -d'|' -f3)
+check "a backup is saved where the student picked, and the list knows when" eval '[ $rc = 0 ] && [ -s "$class_backup" ] && [ "$(($(date +%s) - ${backed_up:-0}))" -lt 120 ]'
+app backup ClassDb "$class_backup" >"$LOGS/backup2"; rc=$?
+check "a backup never overwrites a file unless told to" eval '[ $rc != 0 ] && logged backup2 "already exists"'
+app backup NoSuchDb "$SANDBOX/none.bak" >"$LOGS/backup3"; rc=$?
+check "a failed backup says why and leaves no file" eval '[ $rc != 0 ] && logged backup3 "^error|.*NoSuchDb.* does not exist" && [ ! -e "$SANDBOX/none.bak" ]'
+
+sql "INSERT ClassDb.dbo.Students VALUES (9, N'Newer')" >/dev/null
+docker exec -e SQLCMDPASSWORD="$(cat "$SANDBOX/home/.sqlserver-mac/sa_password")" "$NAME" "$SQLCMD" -C -S localhost -U sa -d ClassDb -Q "WAITFOR DELAY '00:02'" >/dev/null 2>&1 &
+editor=$!; sleep 2 # an editor connected to the database
+app restore "$class_backup" ClassDb --replace >"$LOGS/replace"; rc=$?
+kill "$editor" 2>/dev/null; wait "$editor" 2>/dev/null
+old=$(ls "$SANDBOX/home/SQLPilot Backups/"ClassDb*.bak 2>/dev/null | tail -1)
+check "after a replace, the old contents' backup doesn't count as the new one's" eval 'listed "ONLINE|ClassDb" | grep -qE "^database\|[0-9]+\|\|"'
+check "replace works while an editor is connected" eval '[ $rc = 0 ] && [ "$(sql "SELECT COUNT(*) FROM ClassDb.dbo.Students WHERE Id = 9" | head -1)" = 0 ]'
+app restore "$old" OldClass >"$LOGS/undo"
+check "the replaced database was saved first and can be brought back" [ "$(sql "SELECT COUNT(*) FROM OldClass.dbo.Students WHERE Id = 9" | head -1)" = 1 ]
+
+students_now() { sql "SELECT CONCAT(COUNT(*), ' ', (SELECT state_desc FROM sys.databases WHERE name = 'OldClass')) FROM OldClass.dbo.Students" | head -1; }
+before=$(students_now)
+echo "not a backup" >"$SANDBOX/junk.bak"
+app restore "$SANDBOX/junk.bak" OldClass --replace >"$LOGS/junk"; rc=$?
+check "a file that isn't a backup is refused in plain words, database untouched" eval '[ $rc != 0 ] && logged junk "^error|This file isn.t a SQL Server backup" && [ "$(students_now)" = "$before" ]'
+head -c 300000 "$class_backup" >"$SANDBOX/half.bak"
+app restore "$SANDBOX/half.bak" OldClass --replace >"$LOGS/half"; rc=$?
+check "half a download is refused, database untouched" eval '[ $rc != 0 ] && logged half "^error|" && [ "$(students_now)" = "$before" ]'
+sql "CREATE DATABASE Blocker ON (NAME = b, FILENAME = '/var/opt/mssql/data/OldClass_Taken.mdf'); CREATE DATABASE Src ON (NAME = Taken, FILENAME = '/var/opt/mssql/data/src.mdf')" >/dev/null
+app backup Src "$SANDBOX/src.bak" >/dev/null
+app restore "$SANDBOX/src.bak" OldClass --replace >"$LOGS/late"; rc=$?
+check "a restore that fails late brings the old database back online" eval '[ $rc != 0 ] && [ "$(students_now)" = "$before" ]'
+
+printf "CREATE TABLE \"Names\" (N nvarchar(20));\r\nGO\r\nINSERT Names VALUES (N'Zo\xc3\xab');\r\nGO\r\n" >"$SANDBOX/utf8.sql"
+{ printf '\xff\xfe'; iconv -f UTF-8 -t UTF-16LE "$SANDBOX/utf8.sql"; } >"$SANDBOX/ssms.sql"
+app run "$SANDBOX/ssms.sql" Week3 --new >"$LOGS/ssms"; rc=$?
+check "a script saved by SSMS (UTF-16) runs in a new database, accents kept" eval '[ $rc = 0 ] && [ "$(sql "SELECT COUNT(*) FROM Week3.dbo.Names WHERE N = N'"'Zo'"' + NCHAR(235)" | head -1)" = 1 ]'
+app run "$SANDBOX/ssms.sql" Week3 >"$LOGS/ssms2"; rc=$?
+check "a script's error reaches the app" eval '[ $rc != 0 ] && logged ssms2 "^error|There is already an object named .Names."'
+odd="We]ird | O'Db Café"
+app run "$SANDBOX/ssms.sql" "$odd" --new >"$LOGS/odd"; app backup "$odd" "$SANDBOX/odd.bak" >>"$LOGS/odd"; app restore "$SANDBOX/odd.bak" "$odd" --replace >>"$LOGS/odd"; rc=$?
+check "names with brackets, pipes, quotes and accents survive backup, restore and the list" eval '[ $rc = 0 ] && [ -n "$(listed "ONLINE|$odd")" ]'
+check "no backup files pile up inside the container" [ -z "$(docker exec "$NAME" ls /var/opt/mssql/backup)" ]
+check "the password never reaches the app or the log" eval '! grep -rqF "$(cat "$SANDBOX/home/.sqlserver-mac/sa_password")" "$LOGS/replace" "$LOGS/odd" "$SANDBOX/home/Library/Logs"'
+
 echo "Upgrade: newer SQL Server image, databases kept"
 # A local child of the official image has a different ID, so upgrade sees "newer" with no download.
 printf 'FROM mcr.microsoft.com/mssql/server:2022-latest\nLABEL sqlpilot.stress=older\n' \

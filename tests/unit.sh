@@ -286,24 +286,31 @@ check "offline, Docker isn't started and the next launch retries" [ "$(update_ru
 check "with Docker already on, the update leaves it on" [ "$(update_run 0 0 0)" = "upgraded rc=0" ]
 
 echo "Helper: restore (Docker stubbed)"
-restore_run() { # <databases with that name, or "off" for a server that doesn't answer> [restore args...]
+restore_run() { # <state of the database with that name, NONE, or "off" for a server that doesn't answer> [restore args...]
   : >"$SANDBOX/restore.log"
   (source "$SETUP"; HOME="$SANDBOX/rs" CONFIG_DIR="$SANDBOX/rs/.sqlserver-mac"; mkdir -p "$HOME"; add_to_path() { :; }; install_helper >/dev/null)
   echo pw >"$SANDBOX/rs/.sqlserver-mac/sa_password"; touch "$SANDBOX/rs/Class.bak"
   # The helper puts its own folders first on PATH, so docker is stubbed as an exported function.
   (docker() {
       case "$*" in
-        *"COUNT(*) FROM sys.databases"*) [ "$TAKEN" != off ] && echo "$TAKEN" ;;
+        *"SELECT state_desc FROM sys.databases"*) [ "$TAKEN" != off ] && echo "$TAKEN" ;;
+        *"BACKUP DATABASE"*) echo saved >>"$RLOG"; [ -z "${NO_SPACE:-}" ] ;;
+        *"SET OFFLINE"*) echo offline >>"$RLOG" ;;
+        *" stat -c "*) echo 0 ;;
         *"RESTORE DATABASE"*) echo restored >>"$RLOG" ;;
       esac
     }
     export -f docker; export TAKEN=$1 RLOG="$SANDBOX/restore.log" HOME="$SANDBOX/rs"; shift
     /bin/bash "$HOME/.sqlserver-mac/bin/sqlserver" restore "$HOME/Class.bak" "$@") </dev/null 2>&1
-  if [ -s "$SANDBOX/restore.log" ]; then echo RESTORED; fi
+  tr '\n' ' ' <"$SANDBOX/restore.log"
 }
-check "restore refuses to overwrite a database, and says how to" eval 'out=$(restore_run 1); echo "$out" | grep -q "\[Class\] already exists.*--replace" && ! echo "$out" | grep -q RESTORED'
-check "restore --replace overwrites it; a new name needs no flag" eval 'out=$(restore_run 1 --replace) && echo "$out" | grep -q RESTORED && out=$(restore_run 0 Fresh) && echo "$out" | grep -q "Restored Class.bak as database \[Fresh\]"'
-check "restore changes nothing when it can't check for the database" eval 'out=$(restore_run off); echo "$out" | grep -q "nothing was restored" && ! echo "$out" | grep -q RESTORED'
+check "restore refuses to overwrite a database, and says how to" eval 'out=$(restore_run ONLINE); echo "$out" | grep -q "\[Class\] already exists.*--replace" && [ ! -s "$SANDBOX/restore.log" ]'
+check "restore --replace saves the old database before touching it; a new name needs no flag" eval 'out=$(restore_run ONLINE --replace) && echo "$out" | grep -q "saved offline restored" && out=$(restore_run NONE Fresh) && echo "$out" | grep -q "Restored Class.bak as database \[Fresh\]"'
+check "if the old database can't be saved, it isn't replaced" eval 'out=$(NO_SPACE=1 restore_run ONLINE --replace); [ "$(cat "$SANDBOX/restore.log")" = saved ]'
+check "restore changes nothing when it can't check for the database" eval 'out=$(restore_run off); echo "$out" | grep -q "nothing was restored" && [ ! -s "$SANDBOX/restore.log" ]'
+
+says() { (source "$SETUP"; readable_error "$1"); }
+check "SQL Server's errors reach the app as one readable line" eval '[ "$(says "$(printf "Processed 8 pages\nMsg 911, Level 16, State 1\nDatabase X does not exist.\nMsg 3013, Level 16\nBACKUP DATABASE is terminating abnormally.")")" = "Database X does not exist." ] && says "Msg 3241, Level 16" | grep -q "isn.t a SQL Server backup" && [ "$(says "sqlserver: Nothing was restored")" = "Nothing was restored" ]'
 
 echo "Updates"
 upd="$SANDBOX/update"
