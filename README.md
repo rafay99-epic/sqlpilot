@@ -10,6 +10,7 @@ SQLPilot is a small Mac app (Apple Silicon or Intel) that gives students a local
 - runs SQL Server 2022 Developer Edition in Docker, sized to the Mac's RAM and CPUs
 - has a switch to start and stop the server (Stop quits Docker too, unless other containers are running), a health check of every part, and one Repair button
 - sets up Microsoft's SQL Server extension in VS Code, Cursor, or both, and opens it connected, on its Object Explorer (like SSMS)
+- has a Databases tab: drop a professor's `.bak` or `.sql` file to open it, back up and restore, copy a connection string with the database's name in it, and add Microsoft's AdventureWorks sample
 - lives in the menu bar too, with Start, Stop, Open SQL Editor (starts the server first if it's off) and Copy Problem Report
 - keeps a daily log of everything it does, including crashes
 - updates itself: checks GitHub for a new release on launch and every 6 hours, installs it in place (through Homebrew when it came from the cask), then brings the student's tools up to date too
@@ -74,10 +75,10 @@ apps/desktop/      SwiftUI app (XcodeGen project)
   dev.sh           SQLPilot Dev build / unit tests
   make-dmg.sh      signed, notarized DMG into dist/
 scripts/           the engine, bundled into the app
-  setup.sh         entry point: setup (install or repair), status, start, stop
+  setup.sh         entry point: setup (install or repair), status, start, stop, databases
   update.sh        installs an update after the app quits, then reopens it
   lib/             one file per job: ui, log, plan, system, docker, install,
-                   steps, server, status, editor, helper, upgrade
+                   steps, server, status, editor, helper, databases, upgrade
   sqlserver        the Terminal helper setup installs
 tests/
   unit.sh          fast setup.sh and update.sh tests, no Docker (CI runs these)
@@ -94,6 +95,13 @@ The app holds no install logic. It runs the bundled `scripts/setup.sh` with `SQL
 SQLPilot works with VS Code and Cursor. Setup and Repair configure every one that's installed (SQL Server extension, a C# extension, and the saved "Local SQL Server" connection). If neither is installed, the student picks one on the Install screen (or at the Terminal prompt) and setup installs it. With both installed, a picker next to **Open** chooses which one opens; the `sqlserver ui` helper uses the same pick.
 
 There is only ever one SQL Server. Both editors save the same "Local SQL Server" profile (same container, port and password), so VS Code and Cursor can be open at the same time on the same databases, and the switch in SQLPilot turns that one server on and off for both. Setup is locked so two runs can't overlap, and the upgrade pass leaves the saved connections alone.
+
+## Databases tab
+
+Everything in it runs through the same `sqlserver` helper as Terminal, so the two behave alike. While a job runs, the switch, Repair and updates are locked, so nothing stops the server halfway. The saved editor connections aren't involved.
+
+- A `.bak` whose database name is taken asks: keep both, or replace. Replacing first checks the new file and saves the old database to `~/SQLPilot Backups`; if the restore still fails, the old one comes back online.
+- A `.sql` file asks where to run. A script that names no database gets a new one by default, since it would otherwise create its tables in SQL Server's own `master`. Scripts saved by SSMS (UTF-16) work.
 
 ## Updates
 
@@ -129,7 +137,8 @@ Override with `MSSQL_MEMORY_MB` and `MSSQL_CPUS`. The server listens on `127.0.0
 ```
 sqlserver ui [vscode|cursor]         open the SQL editor connected, Object Explorer like SSMS
 sqlserver restore ~/Downloads/X.bak  restore a backup (Windows .bak files work); asks before replacing a database
-sqlserver run script.sql             run a script
+sqlserver backup SchoolDb            save a database to SchoolDb.bak
+sqlserver run script.sql [db]        run a script (--new creates the database first)
 sqlserver info | stop | start        details, or control the server
 ```
 

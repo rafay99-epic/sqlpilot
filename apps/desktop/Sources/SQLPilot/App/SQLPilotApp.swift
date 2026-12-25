@@ -5,10 +5,14 @@ import SwiftUI
 struct SQLPilotApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
   // SwiftUI creates the App once, so the model lives for the process.
-  @State private var model = ServerModel()
+  @State private var model: ServerModel
+  @State private var databases: DatabasesModel
   @State private var updater = Updater()
 
   init() {
+    let model = ServerModel()
+    _model = State(initialValue: model)
+    _databases = State(initialValue: DatabasesModel(server: model))
     // Unit tests host the app; keep their launches out of the student's log.
     guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
     CrashReporter.install()
@@ -22,6 +26,7 @@ struct SQLPilotApp: App {
       ContentView()
         .environment(model)
         .environment(updater)
+        .environment(databases)
         .task {
           updater.startChecking()
           await model.refreshIfIdle()
@@ -32,6 +37,7 @@ struct SQLPilotApp: App {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
           Task {
             await model.refreshIfIdle()
+            await databases.refresh()
             await model.prepareEditors()
           }
         }

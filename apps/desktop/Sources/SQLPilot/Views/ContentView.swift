@@ -9,7 +9,7 @@ struct ContentView: View {
       switch model.phase {
       case .notInstalled: WelcomeView()
       case let .installing(progress): SetupProgressView(progress: progress)
-      default: DashboardView()
+      default: MainView()
       }
     }
     .frame(width: 460, height: 600)

@@ -6,11 +6,15 @@
 # gets sqlserver-dev in ~/.sqlserver-mac-dev/bin, so the two never shadow.
 install_helper() {
   mkdir -p "$CONFIG_DIR/bin"
-  sed -e "s/__NAME__/$NAME/" -e "s/__SUFFIX__/$SUFFIX/" -e "s/__DEFAULTS__/$APP_DEFAULTS/" \
-    "$SCRIPT_DIR/sqlserver" >"$CONFIG_DIR/bin/$HELPER"
+  render_helper >"$CONFIG_DIR/bin/$HELPER"
   chmod +x "$CONFIG_DIR/bin/$HELPER"
   add_to_path ".sqlserver-mac$SUFFIX/bin"
   ok "$HELPER helper (type: $HELPER)"
+}
+
+render_helper() {
+  sed -e "s/__NAME__/$NAME/" -e "s/__SUFFIX__/$SUFFIX/" -e "s/__DEFAULTS__/$APP_DEFAULTS/" \
+    -e "s/__APP__/$APP_NAME/" "$SCRIPT_DIR/sqlserver"
 }
 
 dotnet_ef_version() { dotnet tool list --global | awk '$1 == "dotnet-ef" {print $2}'; } # empty when not installed

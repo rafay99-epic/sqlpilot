@@ -19,7 +19,10 @@ final class ServerModel {
   private let passwordFile = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".sqlserver-mac\(Channel.current.suffix)/sa_password")
 
-  var isOn: Bool { phase == .on }
+  var isOn: Bool {
+    if case .working = phase { return true }
+    return phase == .on
+  }
   var canToggle: Bool { phase == .on || phase == .off }
 
   /// Shared with the `sqlserver ui` helper through defaults.
@@ -197,8 +200,52 @@ final class ServerModel {
     do { try await editor.open(port: report.port) } catch { Log.error("\(editor.name) didn't open: \(error.localizedDescription)") }
   }
 
-  func copyConnectionString() {
-    Clipboard.copy("Server=localhost,\(report.port);Database=YourDb;User Id=sa;Password=\(password);TrustServerCertificate=True;")
+  // MARK: Databases
+
+  /// Starts the server if it's off. Returns why it isn't on, or nil when it is.
+  func ensureOn() async -> String? {
+    if phase == .off { await start() }
+    switch phase {
+    case .on: return nil
+    case let .broken(reason): return reason
+    default: return "SQLPilot is busy. Try again in a moment."
+    }
+  }
+
+  /// `setup.sh databases`, or nil if it failed.
+  func databaseLines() async -> [String]? {
+    var lines: [String] = []
+    return await run(.databases) { lines.append($0) } == 0 ? lines : nil
+  }
+
+  /// Runs one database job with the switch and every other action locked, so
+  /// nothing stops the server halfway. Returns why it failed, or nil.
+  func runJob(_ command: SetupScript.Command, _ arguments: [String], title: String) async -> String? {
+    if let problem = await ensureOn() { return problem }
+    actionCount += 1
+    phase = .working(title)
+    var failure: String?
+    let status = await run(command, arguments) { raw in
+      guard let line = ScriptLine(raw) else { return }
+      switch line.kind {
+      case "detail": self.phase = .working(line.text)
+      case "error": failure = line.text
+      default: break
+      }
+    }
+    phase = .on
+    await refresh()
+    return status == 0 ? nil : failure ?? "It stopped before it finished. Help > Show Today's Log has the details."
+  }
+
+  func copyConnectionString(database: String = "YourDb") {
+    Clipboard.copy("Server=localhost,\(report.port);Database=\(Self.connectionValue(database));User Id=sa;Password=\(password);TrustServerCertificate=True;")
+  }
+
+  /// Quotes a name that would break a connection string, e.g. one with a `;`.
+  static func connectionValue(_ name: String) -> String {
+    guard name.contains(where: { ";='\"".contains($0) }) || name != name.trimmingCharacters(in: .whitespaces) else { return name }
+    return "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
   }
 
   func copyProblemReport() {
@@ -211,8 +258,8 @@ final class ServerModel {
 
   // MARK: Script
 
-  private func run(_ command: SetupScript.Command, environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
-    let status = await script.run(command, environment: environment, onLine: onLine)
+  private func run(_ command: SetupScript.Command, _ arguments: [String] = [], environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
+    let status = await script.run(command, arguments, environment: environment, onLine: onLine)
     if status != 0 { Log.error("setup.sh \(command.rawValue) exited with \(status)") }
     return status
   }

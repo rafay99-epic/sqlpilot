@@ -13,6 +13,37 @@ pw() { cat "$DIR/sa_password"; }
 sqlcmd() { docker exec -i -e SQLCMDPASSWORD="$(pw)" "$NAME" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa "$@"; }
 quote() { local q="'"; printf "%s" "${1//$q/$q$q}"; } # escape for a T-SQL N'...' literal (bash 3.2 safe)
 
+name() { printf '[%s]' "${1//]/]]}"; } # a database name as T-SQL reads it
+
+BOX=/var/opt/mssql/backup # in the container, for files on their way in or out
+OUT=""
+clean_up() { rm -f "$OUT"; docker exec "$NAME" rm -f "$BOX/$$-in.bak" "$BOX/$$-out.bak" >/dev/null 2>&1 || true; }
+
+# Checked for completeness before it lands on <file>, so a full disk or a
+# stopped server never leaves half a backup that looks fine.
+back_up() { # <database> <file>
+  docker exec "$NAME" mkdir -p "$BOX"
+  sqlcmd -b -Q "BACKUP DATABASE $(name "$1") TO DISK = N'$BOX/$$-out.bak' WITH COPY_ONLY, FORMAT, COMPRESSION, CHECKSUM" </dev/null
+  OUT=$(mktemp)
+  docker exec "$NAME" cat "$BOX/$$-out.bak" >"$OUT"
+  [ "$(stat -f %z "$OUT")" = "$(docker exec "$NAME" stat -c %s "$BOX/$$-out.bak")" ] || die "The backup of [$1] didn't copy fully, so it wasn't saved."
+  cp "$OUT" "$2" || die "Couldn't save $2."
+}
+
+# A script as UTF-8 without a byte order mark. SSMS saves UTF-16.
+script_text() { # <file.sql>
+  case $(head -c 3 "$1" | xxd -p) in
+    fffe* | feff*) iconv -f UTF-16 -t UTF-8 "$1" ;;
+    efbbbf) tail -c +4 "$1" ;;
+    *) if iconv -f UTF-8 -t UTF-8 "$1" >/dev/null 2>&1; then cat "$1"; else iconv -f CP1252 -t UTF-8 "$1"; fi ;;
+  esac
+}
+
+# Flags can go anywhere; the rest keep their order.
+replace="" new="" args=()
+for a in "$@"; do case $a in --replace) replace=1 ;; --new) new=1 ;; *) args+=("$a") ;; esac; done
+set -- ${args[@]+"${args[@]}"}
+
 case "${1:-help}" in
   start)
     if ! docker info >/dev/null 2>&1; then
@@ -34,42 +65,61 @@ case "${1:-help}" in
   info)     cat "$DIR/connection.txt" ;;
   password) pw | pbcopy; echo "Password copied to the clipboard." ;;
   shell)    docker exec -it -e SQLCMDPASSWORD="$(pw)" "$NAME" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa ;;
-  run)      # run <file.sql> [database]
-    [ -f "${2:-}" ] || die "usage: $ME run <file.sql> [database]"
-    sqlcmd -b -d "${3:-master}" <"$2" ;;
-  restore)  # restore <file.bak> [database name] [--replace]
-    replace="" args=()
-    for a in "${@:2}"; do if [ "$a" = --replace ]; then replace=1; else args+=("$a"); fi; done
-    file=${args[0]:-}
-    [ -f "$file" ] || die "usage: $ME restore <file.bak> [database name] [--replace]"
-    bak=$(basename "$file"); db=${args[1]:-${bak%.*}}
-    # Replacing a database deletes what's in it, so that is never the default.
-    if [ -z "$replace" ]; then
-      taken=$(sqlcmd -b -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.databases WHERE name = N'$(quote "$db")'" </dev/null) \
-        || die "Couldn't check for a database named [$db], so nothing was restored. Is the server on? ($ME start)"
-      if [ "$(printf '%s' "$taken" | tr -dc 0-9)" != 0 ]; then
-        answer=""
-        if [ -t 0 ]; then read -r -p "A database named [$db] already exists. Replace it and lose what's in it? [y/N] " answer || true; fi
-        [[ "$answer" =~ ^[Yy] ]] || die "Nothing was restored: [$db] already exists. Pick another name ($ME restore <file.bak> <name>) or add --replace."
-      fi
+  run)      # run <file.sql> [database] [--new]
+    [ -f "${2:-}" ] || die "usage: $ME run <file.sql> [database] [--new]"
+    if [ -n "$new" ]; then
+      [ -n "${3:-}" ] || die "--new needs a database name."
+      sqlcmd -b -Q "CREATE DATABASE $(name "$3")" </dev/null
     fi
-    docker exec "$NAME" mkdir -p /var/opt/mssql/backup
+    # -I: quoted names work like in SSMS.
+    script_text "$2" | sqlcmd -b -I -d "${3:-master}" ;;
+  backup)   # backup <database> [file.bak] [--replace]
+    [ -n "${2:-}" ] || die "usage: $ME backup <database> [file.bak] [--replace]"
+    file=${3:-$2.bak}
+    if [ -e "$file" ] && [ -z "$replace" ]; then die "$file already exists. Pick another name or add --replace."; fi
+    trap clean_up EXIT
+    back_up "$2" "$file"
+    echo "Saved [$2] to $file." ;;
+  restore)  # restore <file.bak> [database name] [--replace]
+    [ -f "${2:-}" ] || die "usage: $ME restore <file.bak> [database name] [--replace]"
+    bak=$(basename "$2"); db=${3:-${bak%.*}}
+    state=$(sqlcmd -b -h -1 -W -Q "SET NOCOUNT ON; SELECT ISNULL((SELECT state_desc FROM sys.databases WHERE name = N'$(quote "$db")'), 'NONE')" </dev/null) \
+      || die "Couldn't check for a database named [$db], so nothing was restored. Is the server on? ($ME start)"
+    # Replacing a database deletes what's in it, so that is never the default.
+    if [ "$state" != NONE ] && [ -z "$replace" ]; then
+      answer=""
+      if [ -t 0 ]; then read -r -p "A database named [$db] already exists. Replace it? A backup of it is saved first. [y/N] " answer || true; fi
+      [[ "$answer" =~ ^[Yy] ]] || die "Nothing was restored: [$db] already exists. Pick another name ($ME restore <file.bak> <name>) or add --replace."
+    fi
+    trap clean_up EXIT
+    docker exec "$NAME" mkdir -p "$BOX"
     # Streamed in (not docker cp) so the file belongs to SQL Server's own user.
-    docker exec -i "$NAME" sh -c 'cat >"$1"' _ "/var/opt/mssql/backup/$bak" <"$file"
+    docker exec -i "$NAME" sh -c 'cat >"$1"' _ "$BOX/$$-in.bak" <"$2"
+    if [ "$state" = ONLINE ]; then
+      # Nothing is touched until the new file reads fine and the old database is saved.
+      sqlcmd -b -Q "RESTORE VERIFYONLY FROM DISK = N'$BOX/$$-in.bak'" </dev/null
+      old="$HOME/__APP__ Backups/${db//\//-} $(date '+%Y-%m-%d %H.%M.%S').bak"
+      mkdir -p "$HOME/__APP__ Backups"
+      back_up "$db" "$old"
+      echo "The old [$db] is saved in $old."
+      # Closes the editor's connections to it, which would block the restore.
+      sqlcmd -b -Q "ALTER DATABASE $(name "$db") SET OFFLINE WITH ROLLBACK IMMEDIATE" </dev/null
+    fi
     # Backups made on Windows point at C:\ paths, so every file is moved
     # into the container's data folder.
-    sqlcmd -b -Q "
+    if ! sqlcmd -b -Q "
       SET NOCOUNT ON;
-      DECLARE @db sysname = N'$(quote "$db")', @path nvarchar(260) = N'/var/opt/mssql/backup/$(quote "$bak")';
+      DECLARE @db sysname = N'$(quote "$db")', @path nvarchar(260) = N'$BOX/$$-in.bak';
       DECLARE @files TABLE (LogicalName nvarchar(128), PhysicalName nvarchar(260), Type char(1), FileGroupName nvarchar(128), Size numeric(20,0), MaxSize numeric(20,0), FileId bigint, CreateLSN numeric(25,0), DropLSN numeric(25,0), UniqueId uniqueidentifier, ReadOnlyLSN numeric(25,0), ReadWriteLSN numeric(25,0), BackupSizeInBytes bigint, SourceBlockSize int, FileGroupId int, LogGroupGUID uniqueidentifier, DifferentialBaseLSN numeric(25,0), DifferentialBaseGUID uniqueidentifier, IsReadOnly bit, IsPresent bit, TDEThumbprint varbinary(32), SnapshotUrl nvarchar(360));
-      DECLARE @esc nvarchar(520) = REPLACE(@path, '''', ''''''); -- EXEC() accepts only variables and literals
-      INSERT @files EXEC (N'RESTORE FILELISTONLY FROM DISK = N''' + @esc + N'''');
-      DECLARE @sql nvarchar(max) = N'RESTORE DATABASE ' + QUOTENAME(@db) + N' FROM DISK = N''' + @esc + N''' WITH REPLACE, STATS = 25';
+      INSERT @files EXEC (N'RESTORE FILELISTONLY FROM DISK = N''' + @path + N'''');
+      DECLARE @sql nvarchar(max) = N'RESTORE DATABASE ' + QUOTENAME(@db) + N' FROM DISK = N''' + @path + N''' WITH REPLACE, STATS = 25';
       SELECT @sql += N', MOVE N''' + REPLACE(LogicalName, '''', '''''') + N''' TO N''/var/opt/mssql/data/'
         + REPLACE(@db + N'_' + LogicalName, '''', '''''')
         + CASE Type WHEN 'L' THEN N'.ldf' WHEN 'D' THEN N'.mdf' ELSE N'' END + N'''' FROM @files;
-      EXEC (@sql);"
-    docker exec "$NAME" rm -f "/var/opt/mssql/backup/$bak"
+      EXEC (@sql);" </dev/null; then
+      if [ "$state" = ONLINE ]; then sqlcmd -Q "ALTER DATABASE $(name "$db") SET ONLINE" </dev/null >/dev/null 2>&1 || true; fi
+      exit 1
+    fi
     echo "Restored $bak as database [$db]." ;;
   ui)       # ui [vscode|cursor]: opens the SQL editor connected, on the SSMS-style
             # Object Explorer. Default: the one picked in SQLPilot, else VS Code if installed.
@@ -89,9 +139,12 @@ $ME info                      server, login and connection string
 $ME password                  copy the sa password
 $ME ui [vscode|cursor]        open the SQL editor connected, Object Explorer like SSMS
 $ME shell                     interactive sqlcmd prompt
-$ME run <file.sql> [db]       run a script, e.g. one your professor shares
+$ME run <file.sql> [db]       run a script, e.g. one your professor shares;
+                              --new creates that database first
+$ME backup <db> [file.bak]    save a database to a file
 $ME restore <file.bak> [name] restore a backup (works with Windows .bak files);
-                              --replace overwrites a database that has that name
+                              --replace replaces a database that has that name,
+                              after saving a backup of it
 USAGE
   ;;
 esac

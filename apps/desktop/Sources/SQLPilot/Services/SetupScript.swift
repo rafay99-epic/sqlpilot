@@ -23,6 +23,7 @@ struct ScriptLine: Equatable {
 struct SetupScript: Sendable {
   enum Command: String {
     case status, start, stop, setup, editors, upgrade
+    case databases, backup, restore, run, sample
   }
 
   let url: URL
@@ -31,10 +32,10 @@ struct SetupScript: Sendable {
 
   /// Hands every output line to `onLine`; returns the exit status (-1 if it couldn't start).
   @MainActor
-  func run(_ command: Command, environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
+  func run(_ command: Command, _ arguments: [String] = [], environment: [String: String] = [:], onLine: (String) -> Void) async -> Int32 {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/bash")
-    process.arguments = [url.path, command.rawValue]
+    process.arguments = [url.path, command.rawValue] + arguments
     // The channel alone picks the server: drop Terminal overrides that could
     // point Dev at Stable's container or port.
     process.environment = ProcessInfo.processInfo.environment

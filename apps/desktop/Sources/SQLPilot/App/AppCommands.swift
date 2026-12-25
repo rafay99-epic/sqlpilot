@@ -24,7 +24,7 @@ struct AppCommands: Commands {
         .disabled(model.phase != .off)
       Button("Stop Server") { model.setRunning(false) }
         .keyboardShortcut("x", modifiers: [.command, .shift])
-        .disabled(!model.isOn)
+        .disabled(model.phase != .on)
       Divider()
       Button("Open SQL Editor") { Task { await model.openEditor() } }
         .keyboardShortcut("o")
