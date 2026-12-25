@@ -103,7 +103,7 @@ On the first launch of a new version, the app runs `setup.sh upgrade` once, show
 
 - the SQL Server and C# extensions, installed in an editor that is missing one (editors keep them up to date themselves)
 - dotnet-ef, updated to the newest release for the installed .NET major version
-- the newest SQL Server 2022 image. When it changed, the container moves onto it with the same port, limits and volume, so every database stays. The old container is kept until the new one is ready and comes back if it isn't. The server ends on or off, as it was. If Docker isn't running, SQL Server waits for the next update.
+- the newest SQL Server 2022 image. When it changed, the container moves onto it with the same port, limits and volume, so every database stays. The old container is kept until the new one is ready and comes back if it isn't. The server ends on or off, as it was. If Docker is off, SQLPilot starts it for the update and quits it again after (unless other containers came up with it). Without internet, the pass runs again on the next launch.
 
 It only updates what's installed. Docker Desktop, VS Code, Cursor and the .NET SDK update themselves. A fresh install skips the pass (setup just got the newest), and a pass that fails runs again on the next launch. Repair also installs missing extensions and brings dotnet-ef up to date.
 
@@ -128,7 +128,7 @@ Override with `MSSQL_MEMORY_MB` and `MSSQL_CPUS`. The server listens on `127.0.0
 
 ```
 sqlserver ui [vscode|cursor]         open the SQL editor connected, Object Explorer like SSMS
-sqlserver restore ~/Downloads/X.bak  restore a backup (Windows .bak files work)
+sqlserver restore ~/Downloads/X.bak  restore a backup (Windows .bak files work); asks before replacing a database
 sqlserver run script.sql             run a script
 sqlserver info | stop | start        details, or control the server
 ```

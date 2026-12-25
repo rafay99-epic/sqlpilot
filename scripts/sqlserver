@@ -37,12 +37,25 @@ case "${1:-help}" in
   run)      # run <file.sql> [database]
     [ -f "${2:-}" ] || die "usage: $ME run <file.sql> [database]"
     sqlcmd -b -d "${3:-master}" <"$2" ;;
-  restore)  # restore <file.bak> [database name]
-    [ -f "${2:-}" ] || die "usage: $ME restore <file.bak> [database name]"
-    bak=$(basename "$2"); db=${3:-${bak%.*}}
+  restore)  # restore <file.bak> [database name] [--replace]
+    replace="" args=()
+    for a in "${@:2}"; do if [ "$a" = --replace ]; then replace=1; else args+=("$a"); fi; done
+    file=${args[0]:-}
+    [ -f "$file" ] || die "usage: $ME restore <file.bak> [database name] [--replace]"
+    bak=$(basename "$file"); db=${args[1]:-${bak%.*}}
+    # Replacing a database deletes what's in it, so that is never the default.
+    if [ -z "$replace" ]; then
+      taken=$(sqlcmd -b -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.databases WHERE name = N'$(quote "$db")'" </dev/null) \
+        || die "Couldn't check for a database named [$db], so nothing was restored. Is the server on? ($ME start)"
+      if [ "$(printf '%s' "$taken" | tr -dc 0-9)" != 0 ]; then
+        answer=""
+        if [ -t 0 ]; then read -r -p "A database named [$db] already exists. Replace it and lose what's in it? [y/N] " answer || true; fi
+        [[ "$answer" =~ ^[Yy] ]] || die "Nothing was restored: [$db] already exists. Pick another name ($ME restore <file.bak> <name>) or add --replace."
+      fi
+    fi
     docker exec "$NAME" mkdir -p /var/opt/mssql/backup
     # Streamed in (not docker cp) so the file belongs to SQL Server's own user.
-    docker exec -i "$NAME" sh -c 'cat >"$1"' _ "/var/opt/mssql/backup/$bak" <"$2"
+    docker exec -i "$NAME" sh -c 'cat >"$1"' _ "/var/opt/mssql/backup/$bak" <"$file"
     # Backups made on Windows point at C:\ paths, so every file is moved
     # into the container's data folder.
     sqlcmd -b -Q "
@@ -77,7 +90,8 @@ $ME password                  copy the sa password
 $ME ui [vscode|cursor]        open the SQL editor connected, Object Explorer like SSMS
 $ME shell                     interactive sqlcmd prompt
 $ME run <file.sql> [db]       run a script, e.g. one your professor shares
-$ME restore <file.bak> [name] restore a backup (works with Windows .bak files)
+$ME restore <file.bak> [name] restore a backup (works with Windows .bak files);
+                              --replace overwrites a database that has that name
 USAGE
   ;;
 esac

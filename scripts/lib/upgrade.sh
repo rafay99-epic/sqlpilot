@@ -15,12 +15,28 @@ run_upgrade() {
   install_helper
   install_dotnet_ef
   step "Updating SQL Server"
+  update_sql_server
+}
+
+# Starts Docker for the update when it's off (Stop quits it, so it often is)
+# and turns everything off again after, in on_exit. When it can't be done now it
+# fails, so the app tries again on its next launch.
+update_sql_server() {
+  if ! docker_up; then
+    [ -f "$PW_FILE" ] || { say "SQL Server isn't set up"; return 0; }
+    # Checked first, so a Mac that's offline doesn't start Docker for nothing.
+    if ! curl -fsS --max-time 15 -o /dev/null https://mcr.microsoft.com/v2/ 2>/dev/null; then
+      warn "Can't reach Microsoft's download server, so SQL Server updates next time."
+      return 1
+    fi
+    STOP_WHEN_DONE=1
+    ensure_docker
+  fi
   upgrade_sql_server
 }
 
 upgrade_sql_server() {
   local state was_running=0 old new port mem cpus
-  if ! docker_up; then say "Docker isn't running, so SQL Server stays on its current version"; return 0; fi
   recover_swap
   state=$(docker container inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null) || { say "SQL Server isn't set up"; return 0; }
   PASSWORD=$(saved_password) || { warn "The saved password is missing, so SQL Server wasn't updated."; return 0; }
@@ -29,8 +45,8 @@ upgrade_sql_server() {
 
   say "Checking for a newer SQL Server 2022 (an update is about 1.5 GB)..."
   if ! docker pull --platform linux/amd64 "$IMAGE" >/dev/null 2>&1; then
-    warn "Could not download the newest SQL Server, so it stays on its current version."
-    return 0
+    warn "Could not download the newest SQL Server; it tries again next launch."
+    return 1
   fi
   old=$(docker container inspect -f '{{.Image}}' "$NAME")
   new=$(docker image inspect -f '{{.Id}}' "$IMAGE")
