@@ -17,6 +17,7 @@ log_line() { # <text>
 
 # Starts a logged run: tags its lines, records start and exit code, releases
 # the setup lock if this run holds it, and drops logs older than two weeks.
+# STOP_WHEN_DONE turns the server and Docker off, however the run ends.
 log_begin() { # <command>
   LOG_TAG=$1
   log_line "start (pid $$${UI:+, from the app})"
@@ -26,6 +27,7 @@ log_begin() { # <command>
 
 on_exit() {
   local rc=$?
+  if [ -n "${STOP_WHEN_DONE:-}" ]; then server_stop || true; fi
   if [ -n "${LOCK_HELD:-}" ]; then rm -rf "$LOCK_DIR"; fi
   log_line "exit $rc"
 }

@@ -125,8 +125,12 @@ sql "BACKUP DATABASE ClassDb TO DISK = N'/var/opt/mssql/data/ClassDb.bak' WITH I
 docker cp "$NAME:/var/opt/mssql/data/ClassDb.bak" "$SANDBOX/ClassDb.bak" >/dev/null
 helper restore "$SANDBOX/ClassDb.bak" "Restored O'Brien" >"$LOGS/helper-restore" 2>&1
 check "sqlserver restore loads a .bak under a new name (quotes too)" eval "[ \"\$(sql \"SELECT COUNT(*) FROM [Restored O'Brien].dbo.Students\" | head -1)\" = 2 ]"
-helper restore "$SANDBOX/ClassDb.bak" >"$LOGS/helper-restore2" 2>&1
-check "sqlserver restore over an existing database replaces it" [ $? = 0 ]
+students() { sql 'SELECT COUNT(*) FROM ClassDb.dbo.Students' | head -1; }
+sql "INSERT ClassDb.dbo.Students VALUES (3, N'Edsger')" >/dev/null
+helper restore "$SANDBOX/ClassDb.bak" </dev/null >"$LOGS/helper-restore2" 2>&1; rc=$?
+check "sqlserver restore leaves an existing database alone, and says so" eval "[ $rc != 0 ] && logged helper-restore2 'already exists' && [ \"\$(students)\" = 3 ]"
+helper restore "$SANDBOX/ClassDb.bak" --replace </dev/null >"$LOGS/helper-restore3" 2>&1; rc=$?
+check "sqlserver restore --replace replaces it" eval "[ $rc = 0 ] && [ \"\$(students)\" = 2 ]"
 
 echo "Upgrade: newer SQL Server image, databases kept"
 # A local child of the official image has a different ID, so upgrade sees "newer" with no download.

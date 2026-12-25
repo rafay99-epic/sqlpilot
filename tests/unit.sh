@@ -262,6 +262,49 @@ check "a failed docker create still brings the previous container back" eval 'ta
 UP=1 upgrade_run
 check "a new container that never gets ready is replaced by the previous one" eval 'tail -2 "$SANDBOX/docker.log" | tr "\n" " " | grep -q "docker rename sqlunit-previous sqlunit docker start sqlunit" && ! grep -q "rm -f sqlunit-previous" "$SANDBOX/docker.log"'
 
+# The pass with Docker off: "stopped" marks the server and Docker being turned off again.
+update_run() { # <docker_up exit> <curl exit> <upgrade exit>
+  : >"$SANDBOX/pass.log"
+  (
+    source "$SETUP"
+    PW_FILE="$SANDBOX/pw" LOG_DIR="$SANDBOX/pass-log" log=$SANDBOX/pass.log up=$1 net=$2 result=$3
+    echo pw >"$PW_FILE"
+    docker_up() { return "$up"; }
+    curl() { return "$net"; }
+    ensure_docker() { echo started >>"$log"; }
+    upgrade_sql_server() { echo upgraded >>"$log"; return "$result"; }
+    server_stop() { echo stopped >>"$log"; }
+    log_begin upgrade
+    update_sql_server
+  ) >/dev/null 2>&1
+  local rc=$?
+  echo "$(tr '\n' ' ' <"$SANDBOX/pass.log")rc=$rc"
+}
+check "with Docker off, the update starts it and turns it off again after" [ "$(update_run 1 0 0)" = "started upgraded stopped rc=0" ]
+check "a failed update still turns Docker off, and fails so the next launch retries" [ "$(update_run 1 0 1)" = "started upgraded stopped rc=1" ]
+check "offline, Docker isn't started and the next launch retries" [ "$(update_run 1 1 0)" = "rc=1" ]
+check "with Docker already on, the update leaves it on" [ "$(update_run 0 0 0)" = "upgraded rc=0" ]
+
+echo "Helper: restore (Docker stubbed)"
+restore_run() { # <databases with that name, or "off" for a server that doesn't answer> [restore args...]
+  : >"$SANDBOX/restore.log"
+  (source "$SETUP"; HOME="$SANDBOX/rs" CONFIG_DIR="$SANDBOX/rs/.sqlserver-mac"; mkdir -p "$HOME"; add_to_path() { :; }; install_helper >/dev/null)
+  echo pw >"$SANDBOX/rs/.sqlserver-mac/sa_password"; touch "$SANDBOX/rs/Class.bak"
+  # The helper puts its own folders first on PATH, so docker is stubbed as an exported function.
+  (docker() {
+      case "$*" in
+        *"COUNT(*) FROM sys.databases"*) [ "$TAKEN" != off ] && echo "$TAKEN" ;;
+        *"RESTORE DATABASE"*) echo restored >>"$RLOG" ;;
+      esac
+    }
+    export -f docker; export TAKEN=$1 RLOG="$SANDBOX/restore.log" HOME="$SANDBOX/rs"; shift
+    /bin/bash "$HOME/.sqlserver-mac/bin/sqlserver" restore "$HOME/Class.bak" "$@") </dev/null 2>&1
+  if [ -s "$SANDBOX/restore.log" ]; then echo RESTORED; fi
+}
+check "restore refuses to overwrite a database, and says how to" eval 'out=$(restore_run 1); echo "$out" | grep -q "\[Class\] already exists.*--replace" && ! echo "$out" | grep -q RESTORED'
+check "restore --replace overwrites it; a new name needs no flag" eval 'out=$(restore_run 1 --replace) && echo "$out" | grep -q RESTORED && out=$(restore_run 0 Fresh) && echo "$out" | grep -q "Restored Class.bak as database \[Fresh\]"'
+check "restore changes nothing when it can't check for the database" eval 'out=$(restore_run off); echo "$out" | grep -q "nothing was restored" && ! echo "$out" | grep -q RESTORED'
+
 echo "Updates"
 upd="$SANDBOX/update"
 mkdir -p "$upd/dmg/SQLPilot.app/Contents" "$upd/apps/SQLPilot.app/Contents"
